@@ -26,7 +26,7 @@ jobs:
   photos:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    strategy: { fail-fast: false, matrix: { mode: [plain, shrink] } }
+    strategy: { fail-fast: false, matrix: { mode: [plain, shrink], lim: [256m, 384m, 512m] } }
     steps:
       - uses: actions/checkout@v4
       - run: sh fonts.sh
@@ -40,14 +40,14 @@ jobs:
           i.resize((8000,6000)).save('48mp.jpg',quality=92)
           P
           docker compose build app >/dev/null 2>&1; docker compose up -d --quiet-pull app 2>/dev/null; wait
-          for lim in 256m 384m 512m; do for f in 24mp 24mp-progressive 48mp; do
+          lim=${{ matrix.lim }}; for f in 24mp 24mp-progressive 48mp; do
             docker compose exec -T db true
-            docker rm -f t >/dev/null 2>&1; docker run -d --name t --network stackcheck_default --cpus 1 --memory $lim --memory-swap $lim -e GOMEMLIMIT=200MiB -e DATABASE_URL="postgresql://site:$PW@db:5432/site" -p 127.0.0.1:8090:8080 stackcheck-app >/dev/null
+            docker rm -f photo >/dev/null 2>&1; docker run -d --name photo --network stackcheck_default --cpus 1 --memory $lim --memory-swap $lim -e GOMEMLIMIT=200MiB -e DATABASE_URL="postgresql://site:$PW@db:5432/site" -p 127.0.0.1:8090:8080 stackcheck-app >/dev/null
             for i in $(seq 20); do curl -fs localhost:8090/ >/dev/null && break; sleep 0.3; done
-            r=$(curl -s -o out/$f.jpg -w '%{http_code} %{time_total}s' --data-binary @$f.jpg "localhost:8090/upload?$([ ${{ matrix.mode }} = plain ] && echo plain=1)"); 
-            pk=$(cat /sys/fs/cgroup/system.slice/docker-$(docker inspect -f '{{.Id}}' t).scope/memory.peak 2>/dev/null); sleep 1
-            echo "RESULT ${{ matrix.mode }} limit=$lim $f http=$r peakMiB=$(( ${pk:-0}/1048576 )) $(docker inspect -f 'oom={{.State.OOMKilled}} running={{.State.Running}}' t)"
-          done; done
+            r=$(curl -s -o out/$f.jpg -w '%{http_code} %{time_total}s' --data-binary @$f.jpg "localhost:8090/upload?$([ ${{ matrix.mode }} = plain ] && echo plain=1)" || true)
+            pk=$(cat /sys/fs/cgroup/system.slice/docker-$(docker inspect -f '{{.Id}}' photo).scope/memory.peak 2>/dev/null || true); sleep 1
+            echo "RESULT ${{ matrix.mode }} limit=$lim $f http=$r peakMiB=$(( ${pk:-0}/1048576 )) $(docker inspect -f 'oom={{.State.OOMKilled}} running={{.State.Running}}' photo)"
+          done
   stack:
     runs-on: ubuntu-latest
     timeout-minutes: 15
