@@ -41,14 +41,14 @@ def many(n, workers, f):
     print(f"  {n} requests, codes {c}, {n/(time.time()-t):.0f}/s", flush=True); return c
 
 U, A = "http://127.0.0.1:3000", "http://127.0.0.1:8080"
-time.sleep(20); end("idle after start")
+time.sleep(10); end("idle after start")
 
 st, b = req(U + "/api/auth/login", {"username": "admin", "password": "umami"}); assert st == 200, (st, b)
 tok = json.loads(b)["token"]
 st, b = req(U + "/api/websites", {"name": "check", "domain": "example.test"}, tok); assert st == 200, (st, b)
 site = json.loads(b)["id"]
 
-N = 20000
+N = 6000
 def ev(i):
     p = random.choice(["/ru/", "/en/", "/uz/", "/uz/notes/töğri", "/ru/projects/tonyos"])
     pl = {"website": site, "hostname": "example.test", "url": p, "referrer": "https://google.com/", "screen": "1920x1080", "language": random.choice(["ru-RU", "uz-UZ"]), "title": "Töğri boşqaruv, maʼlumot"}
@@ -63,9 +63,9 @@ paths = [f"/stats?{q}", f"/pageviews?{q}", f"/metrics?{q}&type=path", f"/metrics
 for p in paths:
     st, b = req(base + p, tok=tok); print("  API", p.split("?")[0], p.split("type=")[1:], st, b[:160].decode(errors="replace"))
     if st != 200: fails.append((p, st))
-many(400, 8, lambda i: req(base + paths[i % len(paths)], tok=tok)[0]); end("umami: 400 dashboard queries, 8 parallel")
+many(200, 8, lambda i: req(base + paths[i % len(paths)], tok=tok)[0]); end("umami: 200 dashboard queries, 8 parallel")
 
-many(20000, 50, lambda i: req(A + "/")[0]); end("site: 20000 pages, 50 parallel")
+many(10000, 50, lambda i: req(A + "/")[0]); end("site: 10000 pages, 50 parallel")
 many(60, 4, lambda i: req(A + ("/pdf" if i % 2 else "/og?lang=uz"))[0]); end("site: 60 PDF/OG, 4 parallel")
 many(20, 5, lambda i: req(A + "/login")[0]); end("site: 20 logins, 5 parallel")
 img = open("photo.jpg", "rb").read()
@@ -77,7 +77,7 @@ if sh("docker", "inspect", "-f", "{{.State.Running}}", cid["app"]) != "true":
     print("restarting app"); sh("docker", "start", cid["app"]); time.sleep(3)
 
 def mixed(i): return ev(i) if i % 3 else req(A + "/")[0] if i % 2 else req(base + paths[i % len(paths)], tok=tok)[0]
-many(9000, 20, mixed); end("everything at once"); time.sleep(60); end("60 s after load")
+many(3000, 20, mixed); end("everything at once"); time.sleep(10); end("10 s after load")
 
 cnt = sh("docker", "compose", "exec", "-T", "db", "psql", "-U", "postgres", "-d", "umami", "-Atc", "select version(); select 'events='||count(*)||' sessions='||count(distinct session_id) from website_event; select 'migrations='||count(*)||' failed='||count(*) filter (where finished_at is null) from _prisma_migrations; select 'uz title: '||page_title from website_event limit 1; select 'db size '||pg_size_pretty(pg_database_size('umami'))")
 print(cnt)

@@ -2,50 +2,52 @@
 name: stack-check
 on: { push: { branches: [prototype/stack-check] } }
 permissions: { contents: read }
+concurrency: { group: stack-check, cancel-in-progress: true }
+defaults: { run: { working-directory: prototype/stack } }
 jobs:
-  check:
+  letters:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    defaults: { run: { working-directory: prototype/stack } }
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - name: Static fonts from Google's variable files
-        run: |
-          pip install -q fonttools pillow
-          sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils
-          mkdir -p out src
-          b=https://raw.githubusercontent.com/google/fonts/main/ofl
-          curl -fsSLg "$b/sofiasansextracondensed/SofiaSansExtraCondensed%5Bwght%5D.ttf" -o src/sofia.ttf
-          curl -fsSLg "$b/golostext/GolosText%5Bwght%5D.ttf" -o src/golos.ttf
-          fonttools varLib.instancer src/sofia.ttf wght=900 -o app/fonts/sofia.ttf
-          fonttools varLib.instancer src/golos.ttf wght=400 -o app/fonts/golos.ttf
-          ls -l src app/fonts
-          python -c "import os; from PIL import Image; Image.frombytes('RGB',(750,500),os.urandom(1125000)).resize((6000,4000)).save('photo.jpg',quality=92)"
-      - name: Start
-        run: |
-          export PW=$(openssl rand -hex 24); echo "PW=$PW" >> "$GITHUB_ENV"
-          docker compose build --progress plain 2>&1 | tail -40
-          t=$(date +%s); docker compose up -d
-          for i in $(seq 90); do curl -fs localhost:3000/api/heartbeat && break; sleep 2; done; echo " umami up after $(( $(date +%s)-t )) s"
-          curl -fsS localhost:3000/api/heartbeat
-          docker images
-      - name: Letters
-        run: |
-          docker compose logs app | grep GLYPHS
+      - run: sh fonts.sh
+      - run: |
+          export PW=$(openssl rand -hex 24)
+          (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils) >/dev/null 2>&1 &
+          docker compose build --progress plain app 2>&1 | tail -30; docker compose up -d --quiet-pull app; wait
+          for i in $(seq 20); do curl -fs localhost:8080/ >/dev/null && break; sleep 1; done
+          docker compose logs app
           for l in ru en uz; do curl -fsS "localhost:8080/og?lang=$l" -o out/og-$l.png; done
           curl -fsS localhost:8080/pdf -o out/check.pdf
           pdffonts out/check.pdf; pdftotext -layout out/check.pdf -; pdftoppm -r 110 -png out/check.pdf out/pdf; ls -l out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: letters, path: prototype/stack/out }
+  stack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh fonts.sh
+      - name: Start
+        run: |
+          export PW=$(openssl rand -hex 24); echo "PW=$PW" >> "$GITHUB_ENV"
+          docker compose pull -q db umami &
+          pip install -q pillow && python -c "import os; from PIL import Image; Image.frombytes('RGB',(750,500),os.urandom(1125000)).resize((6000,4000)).save('photo.jpg',quality=92)" &
+          docker compose build app >/dev/null 2>&1; wait
+          t=$(date +%s); docker compose up -d
+          for i in $(seq 60); do curl -fs localhost:3000/api/heartbeat && break; sleep 1; done; echo " umami up after $(( $(date +%s)-t )) s"
+          curl -fsS localhost:3000/api/heartbeat; docker images
       - name: Load and memory
         run: python -u check.py
-      - name: Dump and restore on PostgreSQL 19, then restart Umami
+      - name: Dump and restore, then restart Umami
+        shell: bash
         run: |
-          docker compose exec -T db sh -c 'pg_dump -Fc -U postgres umami > /tmp/u.dump && createdb -U postgres -O umami restored && pg_restore --exit-on-error -U postgres -d restored /tmp/u.dump && psql -U postgres -d restored -Atc "select count(*) from website_event"' | tee out/restore.txt
-          docker compose restart umami; sleep 15; curl -fsS localhost:3000/api/heartbeat | tee -a out/restore.txt
+          docker compose exec -T db sh -c 'pg_dump -Fc -U postgres umami > /tmp/u.dump && createdb -U postgres -O umami restored && pg_restore --exit-on-error -U postgres -d restored /tmp/u.dump && psql -U postgres -d restored -Atc "select count(*) from website_event"'
+          docker compose restart umami
+          for i in $(seq 40); do curl -fs localhost:3000/api/heartbeat && break; sleep 1; done; curl -fsS localhost:3000/api/heartbeat
       - name: Logs
         if: always()
         run: |
-          docker compose ps -a; docker compose logs umami | tail -80; docker compose logs db | grep -iE "error|fatal|warn" | tail -30 || true
-          cat out/summary.md >> "$GITHUB_STEP_SUMMARY" || true; cat out/summary.md || true
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: { name: out, path: prototype/stack/out }
+          docker compose ps -a; docker compose logs umami | tail -60; docker compose logs db | grep -iE "error|fatal|warn" | tail -30 || true
+          cat out/summary.md | tee -a "$GITHUB_STEP_SUMMARY" || true
