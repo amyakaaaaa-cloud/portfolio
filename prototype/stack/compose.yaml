@@ -25,7 +25,7 @@ services:
   app:
     <<: *limits
     build: ./app
-    environment: { DATABASE_URL: "postgresql://site:${PW}@db:5432/site" }
+    environment: { DATABASE_URL: "postgresql://site:${PW}@db:5432/site", GOMEMLIMIT: "200MiB" }
     depends_on: { db: { condition: service_healthy } }
     mem_limit: 256m
     memswap_limit: 256m

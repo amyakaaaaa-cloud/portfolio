@@ -69,9 +69,9 @@ many(10000, 50, lambda i: req(A + "/")[0]); end("site: 10000 pages, 50 parallel"
 many(60, 4, lambda i: req(A + ("/pdf" if i % 2 else "/og?lang=uz"))[0]); end("site: 60 PDF/OG, 4 parallel")
 many(20, 5, lambda i: req(A + "/login")[0]); end("site: 20 logins, 5 parallel")
 img = open("photo.jpg", "rb").read()
-many(5, 1, lambda i: req(A + "/upload", raw=img)[0]); end("site: 24 MP photo, one at a time")
+many(5, 1, lambda i: req(A + "/upload", raw=img)[0]); end("site: 24 MP photo, one at a time, pre-shrunk")
 many(6, 3, lambda i: req(A + "/upload", raw=img)[0])
-try: end("site: 24 MP photo, 3 parallel")
+try: end("site: 24 MP photo, 3 parallel, queued")
 except OSError: print("APP CONTAINER DIED at 3 parallel photos"); rows.append(("site: 24 MP photo, 3 parallel: app died", {s: 0 for s in S}, {**dict.fromkeys(S, 0), **peak})); peak.clear()
 if sh("docker", "inspect", "-f", "{{.State.Running}}", cid["app"]) != "true":
     print("restarting app"); sh("docker", "start", cid["app"]); time.sleep(3)

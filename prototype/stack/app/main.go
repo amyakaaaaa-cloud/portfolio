@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/signintech/gopdf"
@@ -113,6 +114,31 @@ func checkGlyphs() {
 
 var page = template.Must(template.New("").Parse(`<!doctype html><title>{{.N}}</title>{{range .T}}<h1>{{index . 0}}</h1><p>{{index . 1}}</p>{{end}}`))
 
+// CatmullRom allocates dstWidth*srcHeight*32 bytes (205 MB for 24 MP), so average k*k blocks first.
+func box(src image.Image, k int) image.Image {
+	s, ok := src.(*image.YCbCr)
+	if !ok || k < 2 {
+		return src
+	}
+	b := s.Bounds()
+	dst := image.NewRGBA(image.Rect(0, 0, b.Dx()/k, b.Dy()/k))
+	n := k * k
+	for y := 0; y < b.Dy()/k; y++ {
+		for x := 0; x < b.Dx()/k; x++ {
+			var r, g, bl int
+			for j := 0; j < k; j++ {
+				for i := 0; i < k; i++ {
+					c := s.YCbCrAt(b.Min.X+x*k+i, b.Min.Y+y*k+j)
+					cr, cg, cb := color.YCbCrToRGB(c.Y, c.Cb, c.Cr)
+					r, g, bl = r+int(cr), g+int(cg), bl+int(cb)
+				}
+			}
+			dst.SetRGBA(x, y, color.RGBA{uint8(r / n), uint8(g / n), uint8(bl / n), 255})
+		}
+	}
+	return dst
+}
+
 func main() {
 	checkGlyphs()
 	ctx := context.Background()
@@ -128,12 +154,18 @@ func main() {
 	})
 	http.HandleFunc("/pdf", pdf)
 	http.HandleFunc("/og", og)
-	// Worst case in the admin: resize a phone photo.
+	// Worst case in the admin: resize a phone photo. ?plain=1 skips the pre-shrink.
+	var one sync.Mutex
 	http.HandleFunc("/upload", func(w http.ResponseWriter, r *http.Request) {
+		one.Lock()
+		defer one.Unlock()
 		src, err := jpeg.Decode(r.Body)
 		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return
+		}
+		if r.URL.Query().Get("plain") == "" {
+			src = box(src, src.Bounds().Dx()/1600)
 		}
 		b := src.Bounds()
 		dst := image.NewRGBA(image.Rect(0, 0, 1600, 1600*b.Dy()/b.Dx()))
