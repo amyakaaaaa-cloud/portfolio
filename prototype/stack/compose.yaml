@@ -1,0 +1,32 @@
+name: stackcheck
+x-limits: &limits { restart: "no", cpus: 1.0 }
+services:
+  db:
+    <<: *limits
+    image: postgres:19.0-alpine
+    environment: { POSTGRES_PASSWORD: "${PW}" }
+    volumes: ["./initdb.sh:/docker-entrypoint-initdb.d/init.sh:ro"]
+    mem_limit: 256m
+    memswap_limit: 256m # без подкачки: проверяем сам лимит
+    shm_size: 128m
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"], interval: 2s, retries: 30 }
+  umami:
+    <<: *limits
+    image: ghcr.io/umami-software/umami:3.5.1
+    init: true
+    environment:
+      DATABASE_URL: "postgresql://umami:${PW}@db:5432/umami"
+      APP_SECRET: "${PW}"
+      DISABLE_TELEMETRY: "1"
+    depends_on: { db: { condition: service_healthy } }
+    mem_limit: 448m
+    memswap_limit: 448m
+    ports: ["127.0.0.1:3000:3000"]
+  app:
+    <<: *limits
+    build: ./app
+    environment: { DATABASE_URL: "postgresql://site:${PW}@db:5432/site" }
+    depends_on: { db: { condition: service_healthy } }
+    mem_limit: 256m
+    memswap_limit: 256m
+    ports: ["127.0.0.1:8080:8080"]
