@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE, throwaway. Variants of the home page, switchable via ?variant=A|B|C|D (D = the chosen one: C with the project panel of B) (and &theme=dark|light).
+     Question: issue "Стиль сайта: референсы и макеты". [Square brackets] = text the owner still has to supply. -->
+<html lang="ru" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Прототип стиля: Амир Юсупов</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500&family=Onest:wght@400;500;600&family=Sofia+Sans+Extra+Condensed:wght@900&family=Tenor+Sans&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);line-height:1.55;font-size:17px}
+a{color:inherit;text-underline-offset:.25em;text-decoration-thickness:1px}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+ul,ol{list-style:none;padding:0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+h1,h2,h3{font-weight:400;text-wrap:balance}
+[hidden]{display:none!important}
+.ph{color:var(--muted);border-bottom:1px dashed var(--muted)}
+.portrait{display:block;width:100%;height:auto}
+
+/* ───────── A. The Executive ───────── */
+body[data-v=A]{--bg:#000;--ink:#f4f3f1;--muted:#9b9893;--rule:#3a3835;--accent:#d3b083;font-family:"Golos Text",sans-serif}
+[data-theme=light] body[data-v=A]{--bg:#f6f6f5;--ink:#111;--muted:#62605c;--rule:#c9c7c3;--accent:#80592a}
+.A{--pad:clamp(20px,4vw,72px)}
+.A h1,.A h2,.A h3,.A .mark{font-family:"Tenor Sans",serif;letter-spacing:-.01em}
+.A header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px var(--pad);border-bottom:1px solid var(--rule)}
+.A .mark{font-size:26px;text-decoration:none;white-space:nowrap}
+.A nav{display:flex;gap:clamp(18px,3vw,48px)} .A nav a{text-decoration:none} .A nav a:hover{color:var(--accent)}
+.A .hero{display:grid;grid-template-columns:44% 1fr;min-height:calc(100vh - 92px);align-items:end}
+.A .hero .portrait{max-height:calc(100vh - 110px);padding-left:var(--pad)}
+.A .hero .txt{align-self:center;padding:40px 0 40px clamp(20px,4vw,72px)}
+.A .name{font-family:"Tenor Sans",serif;color:var(--accent);font-size:clamp(28px,3vw,44px);line-height:1.1;padding-bottom:22px;border-bottom:1px solid var(--rule);margin-bottom:30px}
+.A h1{font-size:clamp(34px,4.3vw,66px);line-height:1.08;padding-right:var(--pad)}
+.A .sub{max-width:34em;margin:24px 0 34px;color:var(--muted);padding-right:var(--pad)}
+.A .btn{display:inline-block;padding:14px 28px;border:1px solid var(--accent);text-decoration:none;margin:0 12px 12px 0}
+.A .btn.p{background:var(--accent);color:var(--bg)}
+.A .btn:hover{border-color:var(--ink)}
+.A section.s{display:grid;grid-template-columns:44% 1fr;padding:clamp(64px,9vw,140px) 0 0}
+.A section.s>h2{padding-left:var(--pad);font-size:clamp(28px,3vw,44px);line-height:1.1}
+.A section.s>div{padding-left:clamp(20px,4vw,72px)}
+.A .lead{font-family:"Tenor Sans",serif;font-size:clamp(21px,1.9vw,28px);line-height:1.4;padding-right:var(--pad)}
+.A .rows>li{border-top:1px solid var(--rule);padding:26px var(--pad) 30px 0}
+.A .rows h3{font-size:clamp(21px,1.9vw,28px);line-height:1.2;margin-bottom:8px}
+.A .rows p{color:var(--muted);max-width:36em}
+.A .rows a{text-decoration:none}.A .rows a:hover{color:var(--accent)}
+.A .job{display:grid;grid-template-columns:9em 1fr;gap:20px}
+.A .foot{margin-top:clamp(64px,9vw,140px);border-top:1px solid var(--rule);padding:60px var(--pad) 140px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:40px}
+.A .foot h2{font-size:clamp(32px,4.3vw,66px);line-height:1.08;max-width:12em}
+.A .foot li{padding:5px 0}
+@media(max-width:820px){
+  .A nav{display:none}.A header{padding-block:20px}
+  .A .hero,.A section.s{grid-template-columns:1fr}
+  .A .hero .portrait{max-height:46vh;padding:16px var(--pad) 0}
+  .A .hero .txt,.A section.s>div{padding:28px 0 0 var(--pad)}
+}
+
+/* ───────── B. The Dashboard ───────── */
+body[data-v=B]{--bg:#0a0b0c;--card:#141617;--card2:#1d2022;--ink:#eff1f1;--muted:#979d9f;--rule:#2a2e30;--accent:#9fe0b4;--on:#0b1a10;font-family:"Onest",sans-serif;font-size:16px}
+[data-theme=light] body[data-v=B]{--bg:#e9ebeb;--card:#fff;--card2:#eff1f1;--ink:#15181a;--muted:#596063;--rule:#d5d9da;--accent:#1c6b3a;--on:#fff}
+.B{max-width:1440px;margin:auto;padding:14px 14px 110px}
+.B .grid{display:grid;gap:12px;grid-template-columns:repeat(12,1fr);grid-auto-rows:minmax(0,auto)}
+.B .t{background:var(--card);border:1px solid var(--rule);border-radius:18px;padding:22px;min-width:0}
+.B h1{font-size:clamp(28px,2.9vw,44px);font-weight:600;line-height:1.1;letter-spacing:-.025em}
+.B h2{font-size:15px;font-weight:500;color:var(--muted);margin-bottom:14px}
+.B h3{font-size:21px;font-weight:600;letter-spacing:-.01em;line-height:1.2}
+.B p{color:var(--muted)}
+.B .hi{grid-column:span 6;display:flex;flex-direction:column;justify-content:space-between;gap:26px}
+.B .hi p{margin-top:14px;max-width:38em}
+.B .pic{grid-column:span 3;padding:16px 16px 0;display:flex;align-items:end;overflow:hidden}
+.B .con{grid-column:span 3;display:flex;flex-direction:column}
+.B .con li{border-top:1px solid var(--rule)}.B .con li:first-child{border:0}
+.B .con a{display:flex;justify-content:space-between;gap:12px;padding:10px 0;text-decoration:none}.B .con a:hover{color:var(--accent)}
+.B .con span{color:var(--muted)}
+.B .btn{display:inline-block;padding:12px 20px;border-radius:11px;text-decoration:none;background:var(--card2);margin:0 8px 8px 0;font-weight:500}
+.B .btn.p{background:var(--accent);color:var(--on)}
+.B .list{grid-column:span 4}.B .det{grid-column:span 5}.B .sk{grid-column:span 3}
+.B .list button{display:flex;justify-content:space-between;gap:12px;width:100%;text-align:left;padding:12px;border-radius:11px;align-items:baseline}
+.B .list button span{color:var(--muted);font-size:14px;white-space:nowrap}
+.B .list button:hover{background:var(--card2)}
+.B .list button[aria-pressed=true]{background:var(--accent);color:var(--on)}.B .list button[aria-pressed=true] span{color:inherit}
+.B .list button.dim{opacity:.35}
+.B .det{display:flex;flex-direction:column;min-height:400px}
+.B .det h3{font-size:clamp(24px,2.2vw,34px)}
+.B .det>p{margin:12px 0 auto}
+.B .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:26px;border-top:1px solid var(--rule);padding-top:18px}
+.B .facts b{display:block;font-size:clamp(20px,1.9vw,30px);font-weight:600;letter-spacing:-.02em;line-height:1.15}
+.B .facts span{color:var(--muted);font-size:14px}
+.B .sk .tags{display:flex;flex-wrap:wrap;gap:8px}
+.B .sk button{padding:8px 13px;border-radius:9px;background:var(--card2);transition:opacity .2s}
+.B .sk button.on{background:var(--accent);color:var(--on)}
+.B .sk button.pin{outline:2px solid var(--ink);outline-offset:2px}
+.B .path{grid-column:span 8}.B .notes{grid-column:span 4}
+.B .track{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.B .track li{border-top:3px solid var(--rule);padding-top:14px}.B .track li:last-child{border-color:var(--accent)}
+.B .track b{font-weight:600;display:block}.B .track p{font-size:15px;margin-top:4px}
+.B .notes li+li{border-top:1px solid var(--rule);margin-top:12px;padding-top:12px}.B .notes a{text-decoration:none}.B .notes a:hover{color:var(--accent)}
+@media(max-width:1000px){
+  .B .hi,.B .det,.B .list,.B .path,.B .notes,.B .sk{grid-column:1/-1}.B .pic,.B .con{grid-column:span 6}.B .det{min-height:340px}
+}
+@media(max-width:560px){.B .pic,.B .con{grid-column:1/-1}.B .pic{padding-inline:22%}.B .track{grid-template-columns:1fr}}
+
+/* ───────── C. The Legacy ───────── */
+body[data-v=C]{--bg:#0b0b0b;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#fff;font-family:"Golos Text",sans-serif;font-size:18px}
+[data-theme=light] body[data-v=C]{--bg:#e4e4e2;--ink:#0b0b0b;--muted:#565654;--rule:#b9b9b6;--accent:#0b0b0b}
+.C{--pad:clamp(20px,5vw,90px)}
+.C .big{font-family:"Sofia Sans Extra Condensed",sans-serif;font-weight:900;text-transform:uppercase;line-height:.86;letter-spacing:-.012em}
+.C header{position:fixed;z-index:5;inset:0 0 auto;display:flex;justify-content:space-between;padding:20px var(--pad);background:var(--bg)}
+.C header a{text-decoration:none}.C header a:hover{text-decoration:underline}.C header div{display:flex;gap:clamp(16px,3vw,44px)}
+.C .scene{--p:0;height:260vh}
+.C .stick{position:sticky;top:0;height:100vh;overflow:hidden}
+.C .title{position:absolute;left:0;right:0;top:11vh;text-align:center;font-size:min(19vw,62vh);white-space:nowrap;transform:scale(calc(1 + var(--p)*.35));transform-origin:50% 40%;opacity:clamp(0,calc(1.9 - var(--p)*3.2),1)}
+.C .fig{position:absolute;left:50%;bottom:0;width:min(74vh,86vw);transform:translateX(-50%) translateY(calc(var(--p)*16vh)) scale(calc(1 + var(--p)*.16));transform-origin:50% 100%;opacity:clamp(.16,calc(1.55 - var(--p)*2.4),1)}
+.C .intro{position:absolute;left:var(--pad);bottom:15vh;max-width:18em;opacity:clamp(0,calc(1 - var(--p)*5),1)}
+.C .say{position:absolute;inset:0;display:grid;place-content:center;padding:0 var(--pad);opacity:clamp(0,calc(var(--p)*5 - 2.6),1);transform:translateY(calc((1 - var(--p))*12vh));pointer-events:none}
+.C .say h1{font-size:min(12.4vw,27vh)}
+.C .say p{max-width:36em;margin-top:28px}
+.C .life{height:380vh}
+.C .rail{position:absolute;top:0;left:0;height:100%;display:flex;width:max-content;transform:translateX(calc(var(--p)*(100vw - 100%)))}
+.C .rail>li{width:min(78vw,820px);padding:15vh var(--pad) 0;border-right:1px solid var(--rule);display:flex;flex-direction:column}
+.C .rail .big{font-size:min(20vw,34vh)}
+.C .rail h3{font-size:clamp(23px,2.2vw,34px);line-height:1.2;font-weight:500;margin:22px 0 12px}
+.C .rail p{color:var(--muted);max-width:32em}
+.C .creed>li{min-height:78vh;display:grid;align-content:center;padding:0 var(--pad);border-top:1px solid var(--rule)}
+.C .creed .big{font-size:min(12.4vw,25vh)}
+.C .creed p{max-width:34em;margin-top:26px;color:var(--muted)}
+.C .works{padding:14vh var(--pad);border-top:1px solid var(--rule)}
+.C .works h2,.C .end h2{font-size:min(17vw,34vh)}
+.C .works ul{margin-top:44px;display:grid;grid-template-columns:repeat(2,1fr);gap:44px clamp(28px,5vw,90px)}
+.C .works h3{font-size:clamp(23px,2.2vw,34px);line-height:1.2;font-weight:500;margin-bottom:10px}
+.C .works p{color:var(--muted)}
+.C .end{padding:14vh var(--pad) 150px;background:var(--ink);color:var(--bg)}
+.C .end p{max-width:34em;margin:28px 0}
+.C .end a{font-size:clamp(20px,2vw,30px);margin-right:1.2em;display:inline-block;padding:8px 0}
+@media(max-width:700px){
+  .C header div:last-child{display:none}
+  .C .title{white-space:normal;font-size:31vw;top:10vh}.C .say h1{font-size:14.4vw}.C .fig{width:80vw}
+  .C .intro{bottom:auto;top:calc(10vh + 64vw)}
+  .C .works ul{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .C .scene{height:auto}.C .stick{position:relative}
+  .C .say{position:static;opacity:1;transform:none;padding-block:12vh}
+  .C .hero3 .stick{height:auto;min-height:100vh}.C .fig,.C .title{position:static;transform:none;margin:auto}.C .title{padding-top:12vh}.C .intro{position:static;padding:24px var(--pad)}
+  .C .life .stick{overflow-x:auto}.C .rail{transform:none}
+}
+
+/* ───────── D = C + project panel from B ───────── */
+body:not([data-mix]) .onlyD,body[data-mix] .onlyC{display:none!important}
+.C .cta{margin-top:20px;display:flex;flex-wrap:wrap;gap:10px}
+.C .cta a{padding:13px 22px;border:1px solid var(--ink);text-decoration:none}.C .cta a:first-child{background:var(--ink);color:var(--bg)}
+.C .panel{padding:14vh var(--pad);border-top:1px solid var(--rule)}
+.C .panel>h2{font-size:min(17vw,34vh);margin-bottom:44px}
+.C .panel .cols{display:grid;grid-template-columns:1.15fr 1fr;gap:clamp(28px,5vw,90px)}
+.C .plist button{display:block;width:100%;text-align:left;padding:14px 0;border-top:1px solid var(--rule);color:var(--muted);font:900 clamp(32px,4.1vw,62px)/.95 "Sofia Sans Extra Condensed",sans-serif;text-transform:uppercase;transition:opacity .2s}
+.C .plist button span{display:block;font:400 15px/1.4 "Golos Text",sans-serif;text-transform:none;margin-top:6px}
+.C .plist button:hover,.C .plist button[aria-pressed=true]{color:var(--ink)}
+.C .plist button[aria-pressed=true]{border-top:4px solid var(--ink);padding-top:11px}
+.C .plist button.dim{opacity:.3}
+.C .side{position:sticky;top:90px;align-self:start}
+.C .det{min-height:430px;scroll-margin-top:80px}.C .det h2{font-size:16px;color:var(--muted)}.C .det h3{font-size:clamp(26px,2.6vw,40px);font-weight:500;line-height:1.15;margin:6px 0 14px}
+.C .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:30px 0 26px}
+.C .facts b{display:block;font:900 clamp(32px,3.4vw,54px)/.95 "Sofia Sans Extra Condensed",sans-serif;text-transform:uppercase}
+.C .facts span{color:var(--muted);font-size:15px;line-height:1.3;display:block;margin-top:6px}
+.C .skills{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.C .skills button{padding:9px 13px;border:1px solid var(--rule);color:var(--muted);font-size:16px}
+.C .skills button.on{border-color:var(--ink);color:var(--ink)}.C .skills button.pin{background:var(--ink);color:var(--bg)}
+.B .more{display:none}
+@media(max-width:900px){.C .panel .cols{grid-template-columns:1fr}.C .side{position:static}.C .det{min-height:0}}
+
+/* ───────── Prototype bar, not part of the design ───────── */
+#bar{position:fixed;z-index:99;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;background:#ffde3b;color:#111;border-radius:99px;padding:5px;font:500 15px/1 system-ui,sans-serif;box-shadow:0 6px 24px #0007;white-space:nowrap}
+#bar button{padding:11px 15px;border-radius:99px}#bar button:hover{background:#0002}
+#bar output{min-width:11.5em;text-align:center}
+</style>
+</head>
+<body data-v="A">
+
+<!-- Neutral stand-in for the owner's photo -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="skin" x1="0" x2="1"><stop offset="0" stop-color="#262626"/><stop offset=".7" stop-color="#3c3c3c"/><stop offset="1" stop-color="#777"/></linearGradient>
+    <linearGradient id="suit" x1="0" x2="1"><stop offset="0" stop-color="#141414"/><stop offset=".7" stop-color="#262626"/><stop offset="1" stop-color="#4a4a4a"/></linearGradient>
+    <symbol id="man" viewBox="0 0 600 700">
+      <path d="M20 700C28 560 70 500 190 462L300 520 410 462C530 500 572 560 580 700Z" fill="url(#suit)"/>
+      <path d="M222 440 300 700 378 440Z" fill="#8f8f8f"/>
+      <path d="M190 462 222 432 300 640 262 700H238ZM410 462 378 432 300 640 338 700H362Z" fill="#222"/>
+      <path d="M232 350H368V452Q300 520 232 452Z" fill="#2e2e2e"/>
+      <path d="M186 200C186 50 414 50 414 200 414 330 372 416 300 416 228 416 186 330 186 200Z" fill="url(#skin)"/>
+      <text x="300" y="672" text-anchor="middle" font-family="system-ui" font-size="21" fill="#fff">место для вашего фото</text>
+    </symbol>
+  </defs>
+</svg>
+
+<!-- ═════════ A ═════════ -->
+<main class="A" data-name="The Executive">
+  <header>
+    <a class="mark" href="#a-top">Амир Юсупов</a>
+    <nav aria-label="Разделы"><a href="#a-cases">Кейсы</a><a href="#a-projects">Проекты</a><a href="#a-career">Опыт</a><a href="#a-contact">Контакты</a></nav>
+  </header>
+  <div class="hero" id="a-top">
+    <svg class="portrait" viewBox="0 0 600 700" role="img" aria-label="Место для фото"><use href="#man"/></svg>
+    <div class="txt">
+      <p class="name">Амир Юсупов</p>
+      <h1>Автоматизирую всё, что повторяется дважды.</h1>
+      <p class="sub">Руковожу IT-проектами и командами поддержки: внедряю системы и сам пишу для них инструменты, от дашбордов SLA до AI-оператора.</p>
+      <a class="btn p" href="#a-contact">Связаться</a><a class="btn" href="#a-top">Резюме PDF</a>
+    </div>
+  </div>
+  <section class="s"><h2>За что я отвечаю</h2><div><ul class="rows">
+    <li><h3>Команды</h3><p>Поддержка с понятными правилами: SLA, KPI, проверка качества.</p></li>
+    <li><h3>Внедрение</h3><p>От аудита и требований до запуска.</p></li>
+    <li><h3>Автоматизация</h3><p>Если готового инструмента нет, проектирую и пишу его сам.</p></li>
+  </ul></div></section>
+  <section class="s" id="a-cases"><h2>Кейсы</h2><div><ul class="rows">
+    <li><h3><a href="#a-cases">Дашборд SLA и KPI для поддержки</a></h3><p>Заявки загружаются из хелпдеска, показатели и месячные отчёты считаются сами.</p></li>
+    <li><h3><a href="#a-cases">Инструмент для массовой обработки документов</a></h3><p>Оператор обрабатывает до 10 000 документов за один запуск.</p></li>
+    <li><h3><a href="#a-cases">Хелпдеск: от аудита до прототипа</a></h3><p>Разобрал текущую систему, собрал требования, написал ТЗ и показал рабочий макет.</p></li>
+  </ul></div></section>
+  <section class="s" id="a-projects"><h2>Проекты</h2><div><ul class="rows">
+    <li><h3><a href="#a-projects">TonyOS</a></h3><p>Система, которая ведёт быт моей семьи: задачи, бюджет, календарь и голосовой помощник. Работает на моём сервере.</p></li>
+    <li><h3><a href="#a-projects">AI-оператор поддержки</a></h3><p>Отвечает клиентам по регламенту, а сложное передаёт человеку. В разработке.</p></li>
+  </ul></div></section>
+  <section class="s" id="a-career"><h2>Опыт</h2><div><ul class="rows">
+    <li class="job"><span class="ph">[годы]</span><div><h3 class="ph">[компания, роль]</h3><p>Одна-две строки о результате.</p></div></li>
+    <li class="job"><span class="ph">[годы]</span><div><h3 class="ph">[компания, роль]</h3><p>Одна-две строки о результате.</p></div></li>
+  </ul></div></section>
+  <footer class="foot" id="a-contact"><h2>Расскажите, что у вас повторяется.</h2>
+    <ul><li><a href="#a-contact">Telegram</a></li><li><a href="#a-contact">Почта</a></li><li><a href="#a-contact">LinkedIn</a></li><li><a href="#a-contact">GitHub</a></li></ul></footer>
+</main>
+
+<!-- ═════════ B ═════════ -->
+<main class="B" data-name="The Dashboard" hidden>
+  <div class="grid">
+    <section class="t hi"><div><h2>Амир Юсупов, руководитель IT-проектов</h2><h1>Автоматизирую всё, что повторяется дважды.</h1>
+      <p>Руковожу проектами и командами поддержки: внедряю системы и сам пишу для них инструменты.</p></div>
+      <div><a class="btn p" href="#b-con">Связаться</a><a class="btn" href="#b-con">Резюме PDF</a></div></section>
+    <div class="t pic"><svg class="portrait" viewBox="0 0 600 700" role="img" aria-label="Место для фото"><use href="#man"/></svg></div>
+    <section class="t con" id="b-con"><h2>Контакты</h2><ul>
+      <li><a href="#b-con">Telegram <span class="ph">[ник]</span></a></li><li><a href="#b-con">Почта <span class="ph">[адрес]</span></a></li>
+      <li><a href="#b-con">LinkedIn</a></li><li><a href="#b-con">GitHub</a></li></ul></section>
+
+    <section class="t list"><h2>Проекты и кейсы</h2><div class="plist"></div></section>
+    <section class="t det" aria-live="polite"></section>
+    <section class="t sk"><h2>Навыки: нажмите, чтобы увидеть, где применял</h2><div class="tags skills"></div></section>
+
+    <section class="t path"><h2>Карьерный путь</h2><ol class="track">
+      <li><b class="ph">[годы]</b><p class="ph">[компания, роль]</p></li><li><b class="ph">[годы]</b><p class="ph">[компания, роль]</p></li>
+      <li><b class="ph">[годы]</b><p class="ph">[компания, роль]</p></li><li><b>Сейчас</b><p>Руковожу проектами и поддержкой, строю AI-оператора.</p></li></ol></section>
+    <section class="t notes"><h2>Заметки</h2><ul><li><a href="#b-con" class="ph">[Первая заметка об автоматизации]</a></li><li><a href="#b-con" class="ph">[Вторая заметка об AI в работе]</a></li></ul></section>
+  </div>
+</main>
+
+<!-- ═════════ C ═════════ -->
+<main class="C" data-name="The Legacy" hidden>
+  <header><div><a href="#c-top">Начало</a><a href="#c-life">Путь</a></div><div><a class="onlyD" href="#c-work">Проекты</a><a href="#c-creed">Принципы</a><a href="#c-end">Контакты</a></div></header>
+  <section class="scene hero3" id="c-top"><div class="stick">
+    <div class="big title">Амир Юсупов</div>
+    <svg class="portrait fig" viewBox="0 0 600 700" role="img" aria-label="Место для фото"><use href="#man"/></svg>
+    <div class="intro onlyD"><p>Автоматизирую всё, что повторяется дважды.</p><div class="cta"><a href="#c-end">Связаться</a><a href="#c-end">Резюме PDF</a></div></div>
+    <p class="intro onlyC">Руковожу IT-проектами и командами поддержки. Листайте вниз.</p>
+    <div class="say"><h1 class="big">Автоматизирую всё, что повторяется дважды</h1><p>На работе это дашборды и AI-оператор. Дома то же самое: мой TonyOS ведёт быт семьи.</p></div>
+  </div></section>
+  <section class="scene life" id="c-life" aria-label="Путь"><div class="stick"><ol class="rail">
+    <li><div class="big ph" style="border:0">[Год]</div><h3 class="ph" style="border:0">[С чего всё началось]</h3><p>Детство, учёба или первая работа: один момент, который объясняет вас.</p></li>
+    <li><div class="big ph" style="border:0">[Год]</div><h3 class="ph" style="border:0">[Первая команда]</h3><p>Когда начали руководить и чему это научило.</p></li>
+    <li><div class="big">Июль</div><h3>Поддержка получает свой дашборд</h3><p>2026 год. SLA, KPI и отчёты считаются из заявок сами.</p></li>
+    <li><div class="big">Ноябрь</div><h3>TonyOS выходит на сервер</h3><p>2026 год. Задачи, бюджет и голосовой помощник семьи в одном месте.</p></li>
+    <li><div class="big">Дальше</div><h3 class="ph" style="border:0">[Ваша карьерная амбиция]</h3><p>Одно честное предложение о том, куда вы идёте.</p></li>
+  </ol></div></section>
+  <ul class="creed" id="c-creed">
+    <li><h2 class="big">Дважды значит автоматически</h2><p>Первый раз делаю руками, чтобы понять. Второй раз делает система.</p></li>
+    <li><h2 class="big">Сначала аудит, потом код</h2><p>Новый хелпдеск начал с разбора старого и списка требований.</p></li>
+    <li><h2 class="big">Запреты держит код</h2><p>AI-оператор не может нарушить правило, потому что его проверяет программа, а не просьба в промпте.</p></li>
+  </ul>
+  <section class="panel onlyD" id="c-work"><h2 class="big">Сделано</h2><div class="cols"><div class="plist"></div><div class="side"><div class="det" aria-live="polite"></div><p>Где я это применял</p><div class="skills"></div></div></div></section>
+  <section class="works onlyC"><h2 class="big">Сделано</h2><ul>
+    <li><h3>TonyOS</h3><p>Личная система семьи. Работает на моём сервере.</p></li>
+    <li><h3>AI-оператор поддержки</h3><p>Отвечает по регламенту, сложное передаёт человеку. В разработке.</p></li>
+    <li><h3>Дашборд SLA и KPI</h3><p>Показатели поддержки без ручных отчётов.</p></li>
+    <li><h3>Обработка документов</h3><p>До 10 000 документов за один запуск.</p></li></ul></section>
+  <section class="end" id="c-end"><h2 class="big">Что повторяется у вас?</h2><p>Напишите, и разберёмся, что из этого может делать система.</p><a href="#c-end">Telegram</a><a href="#c-end">Почта</a><a href="#c-end">Резюме PDF</a></section>
+</main>
+
+<div id="bar" role="toolbar" aria-label="Переключатель прототипа">
+  <button data-d="-1" aria-label="Предыдущий вариант">←</button><output></output><button data-d="1" aria-label="Следующий вариант">→</button><button id="th">Светлая</button>
+</div>
+
+<script>
+// Facts come from the projects inventory; nothing here is invented.
+const P=[
+ {n:"TonyOS",s:"в работе",k:["Python","PostgreSQL","AI-агенты","Docker","Тесты"],t:"Личная система семьи: задачи, бюджет, календарь, зашифрованный сейф и голосовой помощник. Работает на моём сервере.",f:[["70 тыс.","строк кода"],["75","файлов с тестами"],["Свой","сервер"]]},
+ {n:"AI-оператор поддержки",s:"в разработке",k:["C# и .NET","PostgreSQL","AI-агенты","Docker","Тесты","Анализ и ТЗ"],t:"Отвечает клиентам по регламенту, ищет в базе знаний и передаёт сложное человеку. Запреты проверяет код, а не промпт.",f:[["RAG","поиск по базе знаний"],["Код","держит ограничения"],["Человек","забирает сложное"]]},
+ {n:"Дашборд SLA и KPI",s:"в работе",k:["TypeScript и React","PostgreSQL","Тесты","Руководство"],t:"Заявки загружаются из хелпдеска. SLA, KPI, качество и месячные отчёты считаются сами.",f:[["SLA","по каждой заявке"],["KPI","по операторам"],["Июль 2026","начало работы"]]},
+ {n:"Серверная аналитика",s:"готовится к запуску",k:["C# и .NET","TypeScript и React","PostgreSQL","Docker","Тесты"],t:"Перенёс дашборд с одного компьютера на сервер: вход, роли и общая история отчётов.",f:[[".NET 10","вместо Node.js"],["2 роли","админ и руководитель"],["CI","сборка и деплой"]]},
+ {n:"Обработка документов",s:"в работе",k:["Python"],t:"Рабочее место оператора для массовой синхронизации документов по выгрузке из Excel.",f:[["10 000","документов за запуск"],["v10","версия инструмента"],["Excel","на входе"]]},
+ {n:"Новый хелпдеск",s:"проектирование",k:["TypeScript и React","Анализ и ТЗ","Руководство"],t:"Аудит текущей системы, требования, ТЗ и кликабельный макет вместо покупного решения.",f:[["Аудит","текущей системы"],["~20","исследований"],["Макет","можно нажимать"]]}];
+const $=s=>document.querySelector(s), esc=s=>s.replace(/&/g,"&amp;"), skills=[...new Set(P.flatMap(p=>p.k))];
+let cur=0,pin=null;
+const all=q=>document.querySelectorAll(q);
+all(".plist").forEach(e=>e.innerHTML=P.map((p,i)=>`<button data-i="${i}">${esc(p.n)}<span>${p.s}</span></button>`).join(""));
+all(".skills").forEach(e=>e.innerHTML=skills.map(k=>`<button>${esc(k)}</button>`).join(""));
+function dash(){const p=P[cur];
+ all(".det").forEach(e=>e.innerHTML=`<h2>${p.s}</h2><h3>${p.n}</h3><p>${p.t}</p><div class="facts">${p.f.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join("")}</div><p class="more"><a href="#c-work">Читать подробнее</a></p>`);
+ all(".plist button").forEach(b=>{const i=+b.dataset.i;b.setAttribute("aria-pressed",i===cur);b.classList.toggle("dim",!!pin&&!P[i].k.includes(pin))});
+ all(".skills button").forEach(b=>{b.classList.toggle("on",p.k.includes(b.textContent));b.classList.toggle("pin",b.textContent===pin);b.setAttribute("aria-pressed",b.textContent===pin)})}
+all(".plist").forEach(e=>e.onclick=ev=>{const b=ev.target.closest("button");if(!b)return;cur=+b.dataset.i;pin=null;dash();if(innerWidth<=900)b.closest("section").parentElement.querySelector(".C .det, .det")?.scrollIntoView({block:"nearest"})});
+all(".skills").forEach(e=>e.onclick=ev=>{const b=ev.target.closest("button");if(!b)return;pin=pin===b.textContent?null:b.textContent;if(pin&&!P[cur].k.includes(pin))cur=P.findIndex(p=>p.k.includes(pin));dash()});
+dash();
+
+const scenes=document.querySelectorAll(".scene");
+const scroll=()=>scenes.forEach(s=>{const r=s.getBoundingClientRect();s.style.setProperty("--p",Math.min(1,Math.max(0,-r.top/((r.height-innerHeight)||1))))});
+addEventListener("scroll",()=>requestAnimationFrame(scroll),{passive:true});addEventListener("resize",scroll);
+
+const V=["A","B","C","D"],q=new URLSearchParams(location.search);
+let v=Math.max(0,V.indexOf((q.get("variant")||"A").toUpperCase())),theme=q.get("theme")==="light"?"light":"dark";
+function show(){const m=V[v]==="D"?"C":V[v];document.body.dataset.v=m;document.body.toggleAttribute("data-mix",V[v]==="D");document.documentElement.dataset.theme=theme;
+ document.querySelectorAll("main").forEach(e=>e.hidden=!e.classList.contains(m));
+ $("#bar output").textContent=V[v]+". "+(V[v]==="D"?"C + проекты из B":$("main."+m).dataset.name);$("#th").textContent=theme==="dark"?"Светлая":"Тёмная";
+ try{history.replaceState(null,"","?variant="+V[v]+"&theme="+theme)}catch{}scroll()}
+const go=d=>{v=(v+d+V.length)%V.length;scrollTo({top:0,behavior:"instant"});show()};
+$("#bar").onclick=e=>{const b=e.target.closest("button");if(!b)return;b.id==="th"?(theme=theme==="dark"?"light":"dark",show()):go(+b.dataset.d)};
+addEventListener("keydown",e=>{if(e.target.matches("input,textarea,[contenteditable]"))return;if(e.key==="ArrowLeft")go(-1);if(e.key==="ArrowRight")go(1)});
+show();
+</script>
+</body>
+</html>
