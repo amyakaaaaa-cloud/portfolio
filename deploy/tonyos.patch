@@ -1,0 +1,49 @@
+diff --git a/Caddyfile b/Caddyfile
+index 54baf3f..ddb51df 100644
+--- a/Caddyfile
++++ b/Caddyfile
+@@ -19,3 +19,18 @@
+ www.{$TONY_PUBLIC_HOST} {
+ 	redir https://{$TONY_PUBLIC_HOST}{uri} permanent
+ }
++
++amiryusupov.uz {
++	encode zstd gzip
++	reverse_proxy portfolio-site:8080
++	header {
++		Strict-Transport-Security "max-age=31536000"
++		X-Content-Type-Options "nosniff"
++		-Server
++	}
++}
++
++# Listed explicitly: the automatic redirect from http answers 308, not 301.
++http://amiryusupov.uz, http://www.amiryusupov.uz, https://www.amiryusupov.uz {
++	redir https://amiryusupov.uz{uri} 301
++}
+diff --git a/compose.production.yaml b/compose.production.yaml
+index 873b85f..f627276 100644
+--- a/compose.production.yaml
++++ b/compose.production.yaml
+@@ -174,6 +174,9 @@ services:
+       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+       - caddy_data:/data
+       - caddy_config:/config
++    networks:
++      - default
++      - portfolio_web
+     read_only: true
+     tmpfs:
+       - /tmp:mode=1777
+@@ -198,6 +201,11 @@ services:
+         max-size: 10m
+         max-file: "5"
+ 
++networks:
++  # Created by the portfolio deploy (docker network create portfolio_web); only the proxy joins it.
++  portfolio_web:
++    external: true
++
+ volumes:
+   caddy_data:
+   caddy_config:

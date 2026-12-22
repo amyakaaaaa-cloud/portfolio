@@ -82,3 +82,28 @@ func TestHealthFailsWhenDatabaseIsGone(t *testing.T) {
 		t.Fatalf("GET /healthz = %d, want 503", got)
 	}
 }
+
+// A failed deploy brings the previous image back on a database that already has newer migrations.
+func TestStartsOnDatabaseWithNewerMigration(t *testing.T) {
+	_, dbURL, _ := startApp(t)
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = conn.Exec(ctx, "INSERT INTO goose_db_version (version_id, is_applied) VALUES (99999, true)")
+	conn.Close(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, closeApp, err := newApp(ctx, dbURL, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(closeApp)
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	if got := status(t, srv.URL+"/healthz"); got != http.StatusOK {
+		t.Fatalf("GET /healthz = %d, want 200", got)
+	}
+}

@@ -36,6 +36,11 @@ func main() {
 		err = setPasswordCmd(ctx, os.Getenv("DATABASE_URL"), os.Args[2:], os.Stdin)
 	case "set-agent-key":
 		err = setAgentKeyCmd(ctx, os.Getenv("DATABASE_URL"), os.Stdout)
+	case "migrate": // a deploy runs it before the new image replaces the old one
+		var pool *pgxpool.Pool
+		if pool, err = openDB(ctx, os.Getenv("DATABASE_URL")); err == nil {
+			pool.Close()
+		}
 	case "agent":
 		err = agentCmd(ctx, agentEnv(), os.Args[2:], os.Stdout)
 	default:

@@ -1,0 +1,2 @@
+# Linux reads these files; CRLF breaks the shell scripts and the patch.
+deploy/* text eol=lf
