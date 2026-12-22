@@ -475,6 +475,10 @@ func siteHandler(mux *http.ServeMux, c content) {
 				if err == nil {
 					p, err = buildPage(r.Context(), c, lang, entry, current, false)
 				}
+				if errors.Is(err, errUnknown) { // deleted meanwhile
+					http.NotFound(w, r)
+					return
+				}
 				if err != nil {
 					log.Printf("%s %s %s: %v", kind, slug, lang, err)
 					http.Error(w, "internal error", http.StatusInternalServerError)

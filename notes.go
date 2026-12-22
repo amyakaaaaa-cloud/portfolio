@@ -67,11 +67,15 @@ func newNote(slug, day, tags string) (n note, err error) {
 }
 
 // addNote adds a Note without texts and returns its entry.
-func (c content) addNote(ctx context.Context, n note) (string, error) {
+func (c content) addNote(ctx context.Context, slug, day, tags string) (string, error) {
 	if err := c.ownerOnly(); err != nil {
 		return "", err
 	}
-	err := pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
+	n, err := newNote(slug, day, tags)
+	if err != nil {
+		return "", err
+	}
+	err = pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `INSERT INTO notes (slug, day, tags) VALUES ($1, $2, $3) RETURNING id`, n.Slug, n.Day, n.Tags).Scan(&n.ID)
 		if err != nil {
 			return taken(err)
@@ -83,12 +87,17 @@ func (c content) addNote(ctx context.Context, n note) (string, error) {
 	return n.Entry(), err
 }
 
-// setNote changes the address, date and tags of Note n.ID, on the site at once.
+// setNote changes the address, date and tags of the Note, on the site at once.
 // If any Translation is on the site, the old address answers with a 301.
-func (c content) setNote(ctx context.Context, n note) error {
+func (c content) setNote(ctx context.Context, id int64, slug, day, tags string) error {
 	if err := c.ownerOnly(); err != nil {
 		return err
 	}
+	n, err := newNote(slug, day, tags)
+	if err != nil {
+		return err
+	}
+	n.ID = id
 	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
 		var old string
 		var onSite bool
@@ -157,6 +166,7 @@ func (c content) notes(ctx context.Context) ([]note, error) {
 }
 
 // publishedNotes lists the Notes published in lang, newest first; a tag, if not empty, keeps only the Notes with it.
+// shortcut: callers that need three titles or a yes/no still read every text; add a limit when there are hundreds of Notes.
 func (c content) publishedNotes(ctx context.Context, lang, tag string) ([]note, error) {
 	rows, err := c.pool.Query(ctx, `
 		SELECT n.id, n.slug, n.day, n.tags, v.fields FROM notes n
@@ -199,6 +209,25 @@ func renderMarkdown(src, origin string) (template.HTML, error) {
 		err = markdown.Renderer().Render(&out, source, doc)
 	}
 	return template.HTML(out.String()), err
+}
+
+// markdownTutuq applies typedTutuq to the text of Markdown and leaves code and link addresses as typed.
+func markdownTutuq(src string) string {
+	source := []byte(src)
+	var out strings.Builder
+	at := 0
+	ast.Walk(markdown.Parser().Parse(text.NewReader(source)), func(n ast.Node, entering bool) (ast.WalkStatus, error) { // the callback never fails
+		if n.Kind() == ast.KindCodeSpan {
+			return ast.WalkSkipChildren, nil
+		}
+		if t, ok := n.(*ast.Text); ok && entering && t.Segment.Start >= at {
+			out.WriteString(src[at:t.Segment.Start])
+			out.WriteString(typedTutuq.ReplaceAllString(src[t.Segment.Start:t.Segment.Stop], "${1}ʼ${2}"))
+			at = t.Segment.Stop
+		}
+		return ast.WalkContinue, nil
+	})
+	return out.String() + src[at:]
 }
 
 // blogPage is the list of Notes in one language, or of those with Tag.
@@ -370,18 +399,11 @@ func noteRoutes(mux *http.ServeMux, a auth, c content) {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 		}
 	}
-	typed := func(r *http.Request) (note, error) {
-		return newNote(r.PostFormValue("slug"), r.PostFormValue("day"), r.PostFormValue("tags"))
-	}
 	mux.HandleFunc("GET /admin/notes", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
 		list(w, r, http.StatusOK, csrf, "")
 	}))
 	mux.HandleFunc("POST /admin/notes", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
-		n, err := typed(r)
-		var entry string
-		if err == nil {
-			entry, err = c.addNote(r.Context(), n)
-		}
+		entry, err := c.addNote(r.Context(), r.PostFormValue("slug"), r.PostFormValue("day"), r.PostFormValue("tags"))
 		done(w, r, csrf, "/admin/"+entry+"/ru", err)
 	}))
 	mux.HandleFunc("POST /admin/notes/{id}/{action}", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
@@ -392,11 +414,7 @@ func noteRoutes(mux *http.ServeMux, a auth, c content) {
 		}
 		switch r.PathValue("action") {
 		case "settings":
-			n, err := typed(r)
-			if err == nil {
-				n.ID = id
-				err = c.setNote(r.Context(), n)
-			}
+			err := c.setNote(r.Context(), id, r.PostFormValue("slug"), r.PostFormValue("day"), r.PostFormValue("tags"))
 			done(w, r, csrf, "/admin/notes#note-"+strconv.FormatInt(id, 10), err)
 		case "delete":
 			// Deleting is for good, so the server, not only the form, insists on the confirmation.

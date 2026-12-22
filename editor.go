@@ -186,7 +186,7 @@ func entryTitle(entry string) string {
 func (r review) Title() string { return entryTitle(r.Entry) }
 
 // editorRoutes serves the Editor: drafts per language, published together or, for Cases, Projects and Notes, one by one,
-// and the Experience, Cases and Projects, and Skills lists.
+// and the Experience, Cases and Projects, Notes, and Skills lists.
 func editorRoutes(mux *http.ServeMux, a auth, c content) {
 	page := func(w http.ResponseWriter, r *http.Request, status int, entry, lang, csrf, problem string) {
 		draft, st, err := c.draft(r.Context(), entry, lang)

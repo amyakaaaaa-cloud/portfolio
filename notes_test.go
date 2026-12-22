@@ -88,13 +88,14 @@ func TestPublishedNoteShowsRenderedMarkdownInItsLanguage(t *testing.T) {
 	}
 }
 
-func TestUzbekSuffixAfterCodeKeepsMarkdown(t *testing.T) {
+func TestUzbekTutuqLeavesCodeAndLinksAlone(t *testing.T) {
 	base, _ := ownerApp(t)
 	session, csrf := editor(t, base)
 	entry := addNote(t, base, session, csrf, "kod", "2026-03-05", "go, sql, code")
-	publishNote(t, base, session, csrf, entry, "uz", "Kod", "Bu ma'lumot `main`da turadi.")
-	if _, body := page(t, base+"/uz/blog/kod"); !strings.Contains(body, "maʼlumot <code>main</code>da") {
-		t.Errorf("the tutuq rule broke the code span:\n%s", body)
+	publishNote(t, base, session, csrf, entry, "uz", "Kod", "Bu ma'lumot `main`da va `f'x'`, [san'at](https://e.example/a'b).\n\n```\ndon't\n```")
+	if _, body := page(t, base+"/uz/blog/kod"); !strings.Contains(body, "maʼlumot <code>main</code>da va <code>f'x'</code>") ||
+		!strings.Contains(body, "https://e.example/a'b") || !strings.Contains(body, ">sanʼat</a>") || !strings.Contains(body, "don't") {
+		t.Errorf("the tutuq belongs in the text, not in code or links:\n%s", body)
 	}
 }
 

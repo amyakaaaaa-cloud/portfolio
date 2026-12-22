@@ -91,14 +91,11 @@ var errUnknown = errors.New("unknown entry or language")
 // typedTutuq is an apostrophe typed between two letters, standing in for the tutuq; quotes around words do not match.
 var typedTutuq = regexp.MustCompile(`(\pL)['’` + "`" + `](\pL)`)
 
-// markdownTutuq leaves the backtick alone: in Markdown it closes code, as in `main`da.
-var markdownTutuq = regexp.MustCompile(`(\pL)['’](\pL)`)
-
 // normalize trims the text of the field name and stores it in NFC; in Uzbek a typed apostrophe becomes the tutuq U+02BC.
 func normalize(lang, name, s string) string {
 	s = norm.NFC.String(strings.TrimSpace(s))
 	if lang == "uz" && name == "body" {
-		s = markdownTutuq.ReplaceAllString(s, "${1}ʼ${2}")
+		s = markdownTutuq(s)
 	} else if lang == "uz" {
 		s = typedTutuq.ReplaceAllString(s, "${1}ʼ${2}")
 	}
