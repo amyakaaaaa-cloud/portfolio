@@ -137,7 +137,7 @@ func TestRestoringOldVersionMakesDraftWithItsText(t *testing.T) {
 	}
 
 	_, page := send(t, "GET", base+"/admin/hero/ru", session, nil)
-	restores := regexp.MustCompile(`/admin/hero/ru/versions/\d+/restore`).FindAllString(page, -1)
+	restores := regexp.MustCompile(`/admin/hero/ru/restore/\d+`).FindAllString(page, -1)
 	if len(restores) != 2 {
 		t.Fatalf("history has %d versions with «Вернуть», want 2:\n%s", len(restores), page)
 	}
@@ -149,7 +149,7 @@ func TestRestoringOldVersionMakesDraftWithItsText(t *testing.T) {
 	if !strings.Contains(page, `value="`+heroes["ru"].title+`"`) || !strings.Contains(page, "На сайте, есть неопубликованная правка.") {
 		t.Error("restoring did not make a draft with the old text")
 	}
-	if n := len(regexp.MustCompile(`/admin/hero/ru/versions/\d+/restore`).FindAllString(page, -1)); n != 3 {
+	if n := len(regexp.MustCompile(`/admin/hero/ru/restore/\d+`).FindAllString(page, -1)); n != 3 {
 		t.Errorf("history has %d versions after restoring, want 3: the copy is added, nothing is overwritten", n)
 	}
 	if !strings.Contains(homeHTML(t, base, "ru"), second.title) {

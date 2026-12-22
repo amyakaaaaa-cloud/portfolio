@@ -11,42 +11,55 @@ import (
 )
 
 var _ = template.Must(adminPages.Parse(`
-{{define "hero"}}{{template "head" (print "Герой — " .LangUpper)}}
-<p><a href="/admin/">Админка</a></p>
-<h1>Герой — {{.LangUpper}}</h1>
-<nav>{{range .Langs}} <a href="/admin/hero/{{.}}"{{if eq . $.Lang}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
+{{define "entry"}}{{template "head" (print .Title " — " .LangUpper)}}
+<p><a href="/admin/">Админка</a>{{if .Experience}} · <a href="/admin/experience">Опыт</a>{{end}}</p>
+<h1>{{.Title}} — {{.LangUpper}}</h1>
+<nav>{{range .Langs}} <a href="/admin/{{$.Entry}}/{{.}}"{{if eq . $.Lang}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
-<p>{{.Status}} <a href="/admin/hero/{{.Lang}}/preview">Предпросмотр</a></p>
-{{with .RU}}<section aria-label="Текст RU"><h2>RU, последний текст</h2>
-<p>{{.name}}</p><p>{{.title}}</p><p>{{.subtitle}}</p></section>{{end}}
-<form method="post" action="/admin/hero/{{.Lang}}">
+<p>{{.Status}} <a href="/admin/{{.Entry}}/{{.Lang}}/preview">Предпросмотр</a></p>
+{{if .RU}}<section aria-label="Текст RU"><h2>RU, последний текст</h2>
+{{range .Fields}}<p>{{index $.RU .Name}}</p>{{end}}</section>{{end}}
+<form method="post" action="/admin/{{.Entry}}/{{.Lang}}">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<p><label>Имя <input name="name" value="{{.Draft.name}}"></label></p>
-<p><label>Заголовок <input name="title" value="{{.Draft.title}}"></label></p>
-<p><label>Подзаголовок <input name="subtitle" value="{{.Draft.subtitle}}"></label></p>
-<p><button>Сохранить черновик</button></p>
+{{range .Fields}}<p><label>{{.Label}} {{if .Long}}<textarea name="{{.Name}}" rows="4">{{.Value}}</textarea>{{else}}<input name="{{.Name}}" value="{{.Value}}">{{end}}</label></p>
+{{end}}<p><button>Сохранить черновик</button></p>
 </form>
-<form method="post" action="/admin/hero/publish">
+<form method="post" action="/admin/{{.Entry}}/publish">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}">
 <p><button>Опубликовать RU, EN и UZ</button></p>
 </form>
 {{with .History}}<section aria-label="История версий"><h2>История версий</h2><ol>
-{{range .}}<li><p>{{.Created.Format "02.01.2006 15:04"}}{{if .OnSite}}, на сайте{{end}}</p>
-<p>{{.Fields.name}}</p><p>{{.Fields.title}}</p><p>{{.Fields.subtitle}}</p>
-<form method="post" action="/admin/hero/{{$.Lang}}/versions/{{.ID}}/restore">
+{{range $v := .}}<li><p>{{.Created.Format "02.01.2006 15:04"}}{{if .OnSite}}, на сайте{{end}}</p>
+{{range $.Fields}}<p>{{index $v.Fields .Name}}</p>{{end}}
+<form method="post" action="/admin/{{$.Entry}}/{{$.Lang}}/restore/{{.ID}}">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Вернуть как черновик</button></form></li>
 {{end}}</ol></section>{{end}}
+</body></html>{{end}}
+
+{{define "experience"}}{{template "head" "Опыт"}}
+<p><a href="/admin/">Админка</a></p>
+<h1>Опыт</h1>
+<p>Запись с отметкой «Показывать в Пути» видна в ленте на Главной, без отметки — только в Резюме PDF. Порядок записей — порядок карточек на Главной.</p>
+<form method="post" action="/admin/experience"><input type="hidden" name="csrf" value="{{.CSRF}}"><p><button>Добавить запись</button></p></form>
+{{with .Records}}<ol>{{range $i, $e := .}}<li id="exp-{{.ID}}">
+<p><a href="/admin/{{.Entry}}/ru">{{or .RU.title "Без текста"}}</a> {{.RU.when}}{{if .InPath}}, в Пути{{end}}</p>
+<form method="post" action="/admin/experience/{{.ID}}/path"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label><input type="checkbox" name="in_path" value="1"{{if .InPath}} checked{{end}}> Показывать в Пути</label> <button>Сохранить</button></form>
+<form method="post" action="/admin/experience/{{.ID}}/up"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button aria-label="Выше"{{if eq $i 0}} disabled{{end}}>↑</button></form>
+<form method="post" action="/admin/experience/{{.ID}}/down"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button aria-label="Ниже"{{if eq $i $.Last}} disabled{{end}}>↓</button></form>
+</li>
+{{end}}</ol>{{else}}<p>Записей ещё нет.</p>{{end}}
 </body></html>{{end}}
 
 {{define "review"}}{{template "head" "Проверить"}}
 <p><a href="/admin/">Админка</a></p>
 <h1>Проверить</h1>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
-{{range $r := .Items}}<section aria-label="{{index $.Titles .Entry}} — {{.LangUpper}}">
-<h2>{{index $.Titles .Entry}} — {{.LangUpper}}</h2>
+{{range $r := .Items}}<section aria-label="{{.Title}} — {{.LangUpper}}">
+<h2>{{.Title}} — {{.LangUpper}}</h2>
 <div><h3>Сейчас на сайте{{if .Source}}: перевода нет, исходный RU{{end}}</h3>
-{{if .Now}}{{range index $.Fields .Entry}}<p>{{index $r.Now .}}</p>{{end}}{{else}}<p>Ещё не на сайте.</p>{{end}}</div>
-<div><h3>Станет</h3>{{range index $.Fields .Entry}}<p>{{index $r.Next .}}</p>{{end}}</div>
+{{if .Now}}{{range .Names}}<p>{{index $r.Now .}}</p>{{end}}{{else}}<p>Ещё не на сайте.</p>{{end}}</div>
+<div><h3>Станет</h3>{{range .Names}}<p>{{index $r.Next .}}</p>{{end}}</div>
 <form method="post" action="/admin/review/{{.Entry}}/{{.Lang}}/{{.Version}}/publish">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Опубликовать</button></form>
 <p><a href="/admin/{{.Entry}}/{{.Lang}}">Править</a> <a href="/admin/{{.Entry}}/{{.Lang}}/preview">Предпросмотр</a></p>
@@ -57,114 +70,202 @@ var _ = template.Must(adminPages.Parse(`
 </body></html>{{end}}
 `))
 
-type heroEditor struct {
-	Lang, LangUpper, CSRF, Error string
-	Status                       translationStatus
-	Langs                        []string
-	Draft, RU                    fields
-	History                      []version
+// field is one input of the entry editor.
+type field struct {
+	Name, Label, Value string
+	Long               bool // a paragraph, not a line
+}
+
+type entryEditor struct {
+	Entry, Title, Lang, LangUpper, CSRF, Error string
+	Experience                                 bool
+	Status                                     translationStatus
+	Langs                                      []string
+	Fields                                     []field
+	RU                                         fields
+	History                                    []version
+}
+
+type experienceList struct {
+	CSRF    string
+	Records []experienceRecord
+	Last    int
 }
 
 type reviewQueue struct {
 	CSRF, Error string
 	Items       []review
-	Fields      map[string][]string
-	Titles      map[string]string
 }
 
 // entryTitles name the entries in the admin.
-var entryTitles = map[string]string{"hero": "Герой"}
+var entryTitles = map[string]string{"hero": "Герой", "principles": "Принципы"}
 
-// editorRoutes serves the Editor: drafts per language, published together.
+// fieldLabels name the fields in the editor.
+var fieldLabels = map[string]string{
+	"name": "Имя", "title": "Заголовок", "subtitle": "Подзаголовок",
+	"title1": "Принцип 1", "text1": "Пояснение 1", "title2": "Принцип 2", "text2": "Пояснение 2", "title3": "Принцип 3", "text3": "Пояснение 3",
+	"when": "Когда: год или «Дальше»", "text": "Текст",
+}
+
+// entryTitle names any entry in the admin.
+func entryTitle(entry string) string {
+	if id, ok := experienceID(entry); ok {
+		return "Опыт, запись " + strconv.FormatInt(id, 10)
+	}
+	return entryTitles[entry]
+}
+
+// Title names the entry in the review queue.
+func (r review) Title() string { return entryTitle(r.Entry) }
+
+// editorRoutes serves the Editor: drafts per language, published together, and the Experience list.
 func editorRoutes(mux *http.ServeMux, a auth, c content) {
-	page := func(w http.ResponseWriter, r *http.Request, status int, lang, csrf, problem string) {
-		draft, st, err := c.draft(r.Context(), "hero", lang)
+	page := func(w http.ResponseWriter, r *http.Request, status int, entry, lang, csrf, problem string) {
+		draft, st, err := c.draft(r.Context(), entry, lang)
 		if errors.Is(err, errUnknown) {
 			http.NotFound(w, r)
 			return
 		}
-		p := heroEditor{Lang: lang, LangUpper: strings.ToUpper(lang), CSRF: csrf, Error: problem, Status: st, Langs: langs, Draft: draft}
+		_, isExp := experienceID(entry)
+		p := entryEditor{Entry: entry, Title: entryTitle(entry), Lang: lang, LangUpper: strings.ToUpper(lang), CSRF: csrf, Error: problem,
+			Experience: isExp, Status: st, Langs: langs}
+		names, _ := fieldsOf(entry)
+		for _, n := range names {
+			p.Fields = append(p.Fields, field{n, fieldLabels[n], draft[n], strings.HasPrefix(n, "text")})
+		}
 		if err == nil && lang != "ru" {
-			p.RU, _, err = c.draft(r.Context(), "hero", "ru")
+			if p.RU, _, err = c.draft(r.Context(), entry, "ru"); len(p.RU) == 0 {
+				p.RU = nil
+			}
 		}
 		if err == nil {
-			p.History, err = c.history(r.Context(), "hero", lang)
+			p.History, err = c.history(r.Context(), entry, lang)
 		}
 		if err != nil {
-			log.Printf("hero editor: %v", err)
+			log.Printf("editor %s: %v", entry, err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		render(w, status, "hero", p)
+		render(w, status, "entry", p)
 	}
 
-	mux.HandleFunc("GET /admin/hero/{lang}", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
-		page(w, r, http.StatusOK, r.PathValue("lang"), csrf, "")
+	mux.HandleFunc("GET /admin/{entry}/{lang}", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
+		page(w, r, http.StatusOK, r.PathValue("entry"), r.PathValue("lang"), csrf, "")
 	}))
-	mux.HandleFunc("POST /admin/hero/{lang}", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
-		lang := r.PathValue("lang")
+	mux.HandleFunc("POST /admin/{entry}/{lang}", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
+		entry, lang := r.PathValue("entry"), r.PathValue("lang")
+		names, _ := fieldsOf(entry)
 		in := fields{}
-		for _, name := range entryFields["hero"] {
+		for _, name := range names {
 			in[name] = r.PostFormValue(name)
 		}
-		err := c.saveDraft(r.Context(), "hero", lang, in)
+		err := c.saveDraft(r.Context(), entry, lang, in)
 		switch {
 		case errors.Is(err, errUnknown):
 			http.NotFound(w, r)
 		case err != nil:
-			log.Printf("save hero: %v", err)
+			log.Printf("save %s: %v", entry, err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 		default:
-			http.Redirect(w, r, "/admin/hero/"+lang, http.StatusSeeOther)
+			http.Redirect(w, r, "/admin/"+entry+"/"+lang, http.StatusSeeOther)
 		}
 	}))
-	mux.HandleFunc("POST /admin/hero/publish", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
-		lang := r.PostFormValue("lang")
+	mux.HandleFunc("POST /admin/{entry}/publish", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
+		entry, lang := r.PathValue("entry"), r.PostFormValue("lang")
 		if !slices.Contains(langs, lang) {
 			lang = "ru"
 		}
 		var incomplete incompleteError
-		err := c.publish(r.Context(), "hero")
-		switch {
-		case errors.As(err, &incomplete):
-			page(w, r, http.StatusUnprocessableEntity, lang, csrf,
-				"Не опубликовано: Герою нужны все поля на RU, EN и UZ. Не заполнено: "+strings.ToUpper(strings.Join(incomplete.langs, ", "))+".")
-		case err != nil:
-			log.Printf("publish hero: %v", err)
-			http.Error(w, "internal error", http.StatusInternalServerError)
-		default:
-			http.Redirect(w, r, "/admin/hero/"+lang, http.StatusSeeOther)
-		}
-	}))
-	mux.HandleFunc("GET /admin/hero/{lang}/preview", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
-		lang := r.PathValue("lang")
-		draft, _, err := c.draft(r.Context(), "hero", lang)
+		err := c.publish(r.Context(), entry)
 		switch {
 		case errors.Is(err, errUnknown):
 			http.NotFound(w, r)
+		case errors.As(err, &incomplete):
+			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf,
+				"Не опубликовано: нужны все поля на RU, EN и UZ. Не заполнено: "+strings.ToUpper(strings.Join(incomplete.langs, ", "))+".")
 		case err != nil:
-			log.Printf("preview hero: %v", err)
+			log.Printf("publish %s: %v", entry, err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 		default:
-			renderHome(w, lang, draft, true)
+			http.Redirect(w, r, "/admin/"+entry+"/"+lang, http.StatusSeeOther)
 		}
 	}))
-	mux.HandleFunc("POST /admin/hero/{lang}/versions/{id}/restore", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
-		lang := r.PathValue("lang")
+	mux.HandleFunc("GET /admin/{entry}/{lang}/preview", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
+		entry, lang := r.PathValue("entry"), r.PathValue("lang")
+		if !known(entry, lang) {
+			http.NotFound(w, r)
+			return
+		}
+		p, err := home(r.Context(), c, lang, entry)
+		if err != nil {
+			log.Printf("preview %s: %v", entry, err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		renderHome(w, p)
+	}))
+	mux.HandleFunc("POST /admin/{entry}/{lang}/restore/{id}", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
+		entry, lang := r.PathValue("entry"), r.PathValue("lang")
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 		if err != nil {
 			http.NotFound(w, r)
 			return
 		}
-		err = c.restore(r.Context(), "hero", lang, id)
+		err = c.restore(r.Context(), entry, lang, id)
 		switch {
 		case errors.Is(err, errUnknown):
 			http.NotFound(w, r)
 		case err != nil:
-			log.Printf("restore hero: %v", err)
+			log.Printf("restore %s: %v", entry, err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 		default:
-			http.Redirect(w, r, "/admin/hero/"+lang, http.StatusSeeOther)
+			http.Redirect(w, r, "/admin/"+entry+"/"+lang, http.StatusSeeOther)
+		}
+	}))
+
+	mux.HandleFunc("GET /admin/experience", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
+		list, err := c.experience(r.Context())
+		if err != nil {
+			log.Printf("experience: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		render(w, http.StatusOK, "experience", experienceList{CSRF: csrf, Records: list, Last: len(list) - 1})
+	}))
+	mux.HandleFunc("POST /admin/experience", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
+		id, err := c.addExperience(r.Context())
+		if err != nil {
+			log.Printf("add experience: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		http.Redirect(w, r, "/admin/exp-"+strconv.FormatInt(id, 10)+"/ru", http.StatusSeeOther)
+	}))
+	mux.HandleFunc("POST /admin/experience/{id}/{action}", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		switch r.PathValue("action") {
+		case "path":
+			err = c.setInPath(r.Context(), id, r.PostFormValue("in_path") != "")
+		case "up":
+			err = c.moveExperience(r.Context(), id, -1)
+		case "down":
+			err = c.moveExperience(r.Context(), id, +1)
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		switch {
+		case errors.Is(err, errUnknown):
+			http.NotFound(w, r)
+		case err != nil:
+			log.Printf("experience %d: %v", id, err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+		default:
+			http.Redirect(w, r, "/admin/experience#exp-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 		}
 	}))
 
@@ -175,7 +276,7 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		render(w, status, "review", reviewQueue{CSRF: csrf, Error: problem, Items: items, Fields: entryFields, Titles: entryTitles})
+		render(w, status, "review", reviewQueue{CSRF: csrf, Error: problem, Items: items})
 	}
 	mux.HandleFunc("GET /admin/review", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
 		queue(w, r, http.StatusOK, csrf, "")
@@ -204,7 +305,7 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			queue(w, r, http.StatusConflict, csrf, "Черновик изменился, пока вы его смотрели. Проверьте его ещё раз.")
 		case errors.Is(err, errPublishAllFirst):
 			queue(w, r, http.StatusUnprocessableEntity, csrf,
-				"Не опубликовано: "+entryTitles[entry]+" впервые выходит сразу на RU, EN и UZ. Опубликуйте его из редактора.")
+				"Не опубликовано: «"+entryTitle(entry)+"» впервые выходит сразу на RU, EN и UZ. Опубликуйте из редактора.")
 		case errors.As(err, &incomplete):
 			queue(w, r, http.StatusUnprocessableEntity, csrf, "Не опубликовано: заполните все поля "+strings.ToUpper(lang)+".")
 		case err != nil:
