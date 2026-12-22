@@ -30,6 +30,7 @@ const (
 	idleTimeout      = 30 * time.Minute
 	absoluteTimeout  = 12 * time.Hour
 	sessionCookie    = "session"
+	loginLockID      = int64(22) // advisory lock key for login checks; any number unique in this database
 )
 
 var (
@@ -104,7 +105,7 @@ func (a auth) login(ctx context.Context, login, password string) (string, error)
 	var result error
 	err := pgx.BeginFunc(ctx, a.pool, func(tx pgx.Tx) error {
 		// One check at a time, so parallel guesses cannot slip past the limit.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(22)`); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, loginLockID); err != nil {
 			return err
 		}
 		t := now()
@@ -165,6 +166,11 @@ func (a auth) session(ctx context.Context, token string) (string, error) {
 		RETURNING csrf`,
 		tokenHash(token), t, t.Add(-idleTimeout), t.Add(-absoluteTimeout)).Scan(&csrf)
 	return csrf, err
+}
+
+func (a auth) logout(ctx context.Context, token string) error {
+	_, err := a.pool.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1`, tokenHash(token))
+	return err
 }
 
 // owner lets only the logged-in owner through, and rejects changing requests without the CSRF token.
@@ -236,7 +242,7 @@ func adminHandler(a auth) http.Handler {
 		token, err := a.login(r.Context(), r.PostFormValue("login"), r.PostFormValue("password"))
 		switch {
 		case errors.Is(err, errLocked):
-			render(w, http.StatusTooManyRequests, "login", "Слишком много неудачных попыток. Попробуйте через 15 минут.")
+			render(w, http.StatusTooManyRequests, "login", "Слишком много неудачных попыток. Вход на паузе, попробуйте позже.")
 		case errors.Is(err, errBadLogin):
 			render(w, http.StatusUnauthorized, "login", "Неверный логин или пароль.")
 		case err != nil:
@@ -253,7 +259,7 @@ func adminHandler(a auth) http.Handler {
 	}))
 	mux.HandleFunc("POST /admin/logout", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
 		c, _ := r.Cookie(sessionCookie) // owner already checked it is there
-		if _, err := a.pool.Exec(r.Context(), `DELETE FROM sessions WHERE token_hash = $1`, tokenHash(c.Value)); err != nil {
+		if err := a.logout(r.Context(), c.Value); err != nil {
 			log.Printf("logout: %v", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return

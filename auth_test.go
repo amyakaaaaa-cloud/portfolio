@@ -40,9 +40,9 @@ func advance(t *testing.T, d time.Duration) {
 }
 
 // send makes one request, carrying the session cookie if given, and returns the response with its body.
-func send(t *testing.T, method, url string, session *http.Cookie, form url.Values) (*http.Response, string) {
+func send(t *testing.T, method, target string, session *http.Cookie, form url.Values) (*http.Response, string) {
 	t.Helper()
-	req, err := http.NewRequest(method, url, strings.NewReader(form.Encode()))
+	req, err := http.NewRequest(method, target, strings.NewReader(form.Encode()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,9 +64,9 @@ func send(t *testing.T, method, url string, session *http.Cookie, form url.Value
 	return res, string(body)
 }
 
-func login(t *testing.T, base, login, password string) *http.Response {
+func login(t *testing.T, base, user, password string) *http.Response {
 	t.Helper()
-	res, _ := send(t, "POST", base+"/admin/login", nil, url.Values{"login": {login}, "password": {password}})
+	res, _ := send(t, "POST", base+"/admin/login", nil, url.Values{"login": {user}, "password": {password}})
 	return res
 }
 

@@ -19,6 +19,4 @@ CREATE TABLE login_failures (
 );
 
 -- +goose Down
-DROP TABLE login_failures;
-DROP TABLE sessions;
-DROP TABLE owner;
+SELECT 1;
