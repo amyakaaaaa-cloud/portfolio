@@ -210,15 +210,7 @@ st.textContent=names.length?st.dataset.label+": "+names.join(", "):""})}</script
 // siteFuncs format addresses and Contacts for links.
 var siteFuncs = template.FuncMap{
 	"origin": func() string { return siteOrigin },
-	// dial keeps the digits and a leading + of a phone number, for a tel: link.
-	"dial": func(phone string) string {
-		return strings.Map(func(r rune) rune {
-			if r >= '0' && r <= '9' || r == '+' {
-				return r
-			}
-			return -1
-		}, phone)
-	},
+	"dial":   dial,
 	// web adds https:// to a link typed without a scheme, so it does not turn into a path on this site.
 	"web":      web,
 	"markdown": func(src, lang string) (template.HTML, error) { return renderMarkdown(src, lang, "") },
@@ -236,6 +228,16 @@ var siteFuncs = template.FuncMap{
 	},
 }
 
+// dial keeps the digits and a leading + of a phone number, for a tel: link.
+func dial(phone string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' || r == '+' {
+			return r
+		}
+		return -1
+	}, phone)
+}
+
 func web(link string) string {
 	if strings.Contains(link, "://") {
 		return link
@@ -249,6 +251,7 @@ type labels struct {
 	Works, Personal, ForWork, More, NoTranslation, Role, Years, Stack, Status    string
 	Task, Actions, Result, Why, Features, Design, Skills, UsedIn                 string
 	Blog, LastNotes, AllNotes, NoNotes                                           string
+	Experience, SkillList                                                        string // headings of the Résumé PDF
 	Demo, Concept                                                                string // captions of pictures
 	DayFormat                                                                    string // a time layout
 	Owner                                                                        string // the owner's name, which ends page titles
@@ -263,7 +266,7 @@ var siteLabels = map[string]labels{
 		Role: "Роль", Years: "Годы", Stack: "Стек", Status: "Статус",
 		Task: "Задача", Actions: "Действия", Result: "Результат", Why: "Зачем сделал", Features: "Что умеет", Design: "Как устроен",
 		Skills: "Навыки: нажмите, чтобы увидеть, где применял", UsedIn: "Применял здесь",
-		Blog: "Заметки", LastNotes: "Последние заметки", AllNotes: "Все заметки", NoNotes: "Заметок пока нет.", Demo: "демо-данные", Concept: "концепт", DayFormat: "02.01.2006",
+		Blog: "Заметки", LastNotes: "Последние заметки", AllNotes: "Все заметки", NoNotes: "Заметок пока нет.", Experience: "Опыт", SkillList: "Навыки", Demo: "демо-данные", Concept: "концепт", DayFormat: "02.01.2006",
 		Owner: "Амир Юсупов", HomeTitle: "автоматизация и управление IT-проектами", Locale: "ru_RU"},
 	"en": {Contact: "Contact", Resume: "Résumé PDF", Path: "Path", Principles: "Principles", Contacts: "Contacts",
 		Open: "Open to offers", Menu: "Sections", Theme: "Theme", Email: "Email", Phone: "Phone",
@@ -271,7 +274,7 @@ var siteLabels = map[string]labels{
 		Role: "Role", Years: "Years", Stack: "Stack", Status: "Status",
 		Task: "Task", Actions: "Actions", Result: "Result", Why: "Why I built it", Features: "What it does", Design: "How it works",
 		Skills: "Skills: press one to see where I used it", UsedIn: "Used in",
-		Blog: "Notes", LastNotes: "Latest notes", AllNotes: "All notes", NoNotes: "No notes yet.", Demo: "demo data", Concept: "concept", DayFormat: "Jan 2, 2006",
+		Blog: "Notes", LastNotes: "Latest notes", AllNotes: "All notes", NoNotes: "No notes yet.", Experience: "Experience", SkillList: "Skills", Demo: "demo data", Concept: "concept", DayFormat: "Jan 2, 2006",
 		Owner: "Amir Yusupov", HomeTitle: "automation and IT project management", Locale: "en_US"},
 	"uz": {Contact: "Boğlanish", Resume: "Rezyume PDF", Path: "Yöl", Principles: "Tamoyillar", Contacts: "Kontaktlar",
 		Open: "Takliflarga oçiq", Menu: "Bölimlar", Theme: "Mavzu", Email: "Poçta", Phone: "Telefon",
@@ -279,7 +282,7 @@ var siteLabels = map[string]labels{
 		Role: "Rol", Years: "Yillar", Stack: "Stek", Status: "Holat",
 		Task: "Vazifa", Actions: "Harakatlar", Result: "Natija", Why: "Nega qildim", Features: "Nima qila oladi", Design: "Qanday tuzilgan",
 		Skills: "Könikmalar: qayerda qöllaganimni köriş uçun bosing", UsedIn: "Qöllangan joylar",
-		Blog: "Qaydlar", LastNotes: "Söngi qaydlar", AllNotes: "Barça qaydlar", NoNotes: "Hozirça qaydlar yöq.", Demo: "demo maʼlumotlar", Concept: "konsept", DayFormat: "02.01.2006",
+		Blog: "Qaydlar", LastNotes: "Söngi qaydlar", AllNotes: "Barça qaydlar", NoNotes: "Hozirça qaydlar yöq.", Experience: "Tajriba", SkillList: "Könikmalar", Demo: "demo maʼlumotlar", Concept: "konsept", DayFormat: "02.01.2006",
 		Owner: "Amir Yusupov", HomeTitle: "avtomatlaştiriş va IT loyihalarni boşqariş", Locale: "uz_UZ"},
 }
 
@@ -507,6 +510,7 @@ func siteHandler(mux *http.ServeMux, c content) {
 			}
 			renderSite(w, "home", p)
 		})
+		mux.HandleFunc("GET /"+lang+"/resume.pdf", resumeHandler(c, lang))
 		blogRoutes(mux, c, lang)
 		for kind := range pageFields {
 			mux.HandleFunc("GET "+pagePath(lang, kind, "{slug}"), func(w http.ResponseWriter, r *http.Request) {

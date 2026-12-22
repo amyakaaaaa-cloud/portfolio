@@ -612,6 +612,19 @@ func (c content) pathEntries(ctx context.Context) ([]string, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
+// publishedExperience lists the texts of every record published in lang, in the Path or not, in the owner's order.
+func (c content) publishedExperience(ctx context.Context, lang string) ([]fields, error) {
+	rows, err := c.pool.Query(ctx, `
+		SELECT v.fields FROM experience e
+		JOIN translations t ON t.entry = 'exp-' || e.id AND t.lang = $1
+		JOIN versions v ON v.id = t.published_version
+		ORDER BY e.position`, lang)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[fields])
+}
+
 var (
 	// errSlug says the address is not lowercase Latin letters, digits and single hyphens.
 	errSlug = errors.New("the address must be lowercase Latin letters, digits and hyphens")
