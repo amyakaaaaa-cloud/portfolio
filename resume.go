@@ -58,7 +58,7 @@ func (s *sheet) write(font string, size float64, color [3]uint8, text, link stri
 
 // drawResume draws the Résumé PDF from what the Home page shows, with jobs, the whole Experience, in place of the Path.
 func drawResume(p homePage, jobs []fields) ([]byte, error) {
-	ink, muted, accent := [3]uint8{0x0b, 0x0b, 0x0b}, [3]uint8{0x56, 0x56, 0x54}, [3]uint8{0xc4, 0x23, 0x0f}
+	ink, muted, accent := [3]uint8{0x0b, 0x0b, 0x0b}, [3]uint8{0x56, 0x56, 0x54}, [3]uint8{0xb8, 0x12, 0x3a}
 	s := &sheet{y: resumeMargin}
 	s.Start(gopdf.Config{PageSize: *gopdf.PageSizeA4})
 	s.SetInfo(gopdf.PdfInfo{Title: p.Hero["name"], Author: p.Hero["name"]})
