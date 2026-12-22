@@ -95,9 +95,9 @@ func newApp(ctx context.Context, dbURL, imagesDir string) (http.Handler, func(),
 	})
 	pictures := images{imagesDir, &sync.Mutex{}}
 	mux.HandleFunc("GET /img/{name}", pictures.serve)
-	mux.Handle("/admin/", adminHandler(auth{pool}, content{pool, roleOwner}, pictures))
-	mux.Handle("/api/agent/", agentAPI(auth{pool}, content{pool, roleAgent}))
-	siteHandler(mux, content{pool, roleVisitor})
+	mux.Handle("/admin/", adminHandler(auth{pool}, content{pool, roleOwner, pictures}, pictures))
+	mux.Handle("/api/agent/", agentAPI(auth{pool}, content{pool, roleAgent, pictures}))
+	siteHandler(mux, content{pool, roleVisitor, pictures})
 	return mux, pool.Close, nil
 }
 

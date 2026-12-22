@@ -19,9 +19,9 @@ import (
 // fields is the text of one version of a Translation, by field name.
 type fields map[string]string
 
-// entryFields lists each entry's fields; every one must be filled to publish.
+// entryFields lists each entry's fields; every one but optionalFields must be filled to publish.
 var entryFields = map[string][]string{
-	"hero":       {"name", "title", "subtitle"},
+	"hero":       {"name", "title", "subtitle", "og"},
 	"principles": {"title1", "text1", "title2", "text2", "title3", "text3"},
 	// shortcut: the links repeat in every language, as publishing needs all fields; move them to a language-free record if that annoys the owner.
 	"contacts": {"text", "telegram", "email", "phone", "linkedin", "github"},
@@ -36,10 +36,13 @@ var skillFields = []string{"skill"}
 // pageFields are the fields of a Case ("case-<id>"), a Project ("project-<id>") and a Note ("note-<id>"), by kind:
 // the records with a page of their own.
 var pageFields = map[string][]string{
-	"case":    {"title", "role", "years", "stack", "status", "summary", "task", "actions", "result", "images"},
-	"project": {"title", "role", "years", "stack", "status", "summary", "why", "features", "design", "images"},
-	"note":    {"title", "body"},
+	"case":    {"title", "role", "years", "stack", "status", "summary", "task", "actions", "result", "images", "og"},
+	"project": {"title", "role", "years", "stack", "status", "summary", "why", "features", "design", "images", "og"},
+	"note":    {"title", "body", "og"},
 }
+
+// optionalFields may stay empty: a Case or Project without pictures, a page with the automatic OG picture.
+var optionalFields = map[string]bool{"images": true, "og": true}
 
 // markdownFields are written in Markdown; the rest is plain text.
 var markdownFields = map[string]bool{"body": true, "images": true}
@@ -93,11 +96,24 @@ var (
 	errUnknown = errors.New("unknown entry or language")
 	// errNoAlt says a picture of the Translation has no description in its language.
 	errNoAlt = errors.New("describe every picture")
+	// errOwnOG says the field "og" holds something other than an uploaded picture.
+	errOwnOG = errors.New("the OG picture must be an uploaded one")
 )
 
-// unfilled says a field needed to publish is empty; a Case or Project may have no pictures.
+// unfilled says a field needed to publish is empty.
 func unfilled(entry string, f fields) bool {
-	return slices.ContainsFunc(fieldNames(entry), func(n string) bool { return n != "images" && f[n] == "" })
+	return slices.ContainsFunc(fieldNames(entry), func(n string) bool { return !optionalFields[n] && f[n] == "" })
+}
+
+// badPicture says why the pictures of a filled Translation keep it off the site, nil if they do not.
+func (c content) badPicture(f fields) error {
+	if lacksAlt(f) {
+		return errNoAlt
+	}
+	if own, ok := ownPicture(f); !ok || own != "" && !c.pictures.has(own) {
+		return errOwnOG
+	}
+	return nil
 }
 
 // lacksAlt says a picture in the Translation has no description.
@@ -148,8 +164,9 @@ var errForbidden = errors.New("not allowed for this role")
 
 // content owns Translations, their versions and publishing.
 type content struct {
-	pool *pgxpool.Pool
-	role role
+	pool     *pgxpool.Pool
+	role     role
+	pictures images // to check that a picture is uploaded
 }
 
 // ownerOnly guards every action that changes the site or rewrites what the owner reviewed.
@@ -272,8 +289,8 @@ func (c content) publish(ctx context.Context, entry, lang string) error {
 			}
 			if unfilled(entry, f) {
 				missing = append(missing, lang)
-			} else if lacksAlt(f) {
-				return errNoAlt
+			} else if err := c.badPicture(f); err != nil {
+				return err
 			}
 			latest[lang] = id
 		}
@@ -344,8 +361,8 @@ func (c content) publishDraft(ctx context.Context, entry, lang string, id int64)
 		if unfilled(entry, f) {
 			return incompleteError{[]string{lang}}
 		}
-		if lacksAlt(f) {
-			return errNoAlt
+		if err := c.badPicture(f); err != nil {
+			return err
 		}
 		if _, _, one := pageOf(entry); !one {
 			var others int
