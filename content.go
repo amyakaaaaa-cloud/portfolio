@@ -53,8 +53,32 @@ const (
 	statusEdited translationStatus = "На сайте, есть неопубликованная правка."
 )
 
+// role is who calls the Content module. The zero role, a visitor, can only read.
+type role int
+
+const (
+	roleVisitor role = iota
+	roleAgent        // creates and edits drafts, reads
+	roleOwner        // also publishes, rejects and restores
+)
+
+// errForbidden says the action belongs to someone with more rights than the caller.
+var errForbidden = errors.New("not allowed for this role")
+
 // content owns Translations, their versions and publishing.
-type content struct{ pool *pgxpool.Pool }
+type content struct {
+	pool *pgxpool.Pool
+	role role
+}
+
+// ownerOnly guards every action that changes the site or rewrites what the owner reviewed.
+// shortcut: unpublish, delete and address change do not exist yet; each must call this first when it arrives (#28).
+func (c content) ownerOnly() error {
+	if c.role != roleOwner {
+		return errForbidden
+	}
+	return nil
+}
 
 func known(entry, lang string) bool {
 	_, ok := entryFields[entry]
@@ -63,6 +87,9 @@ func known(entry, lang string) bool {
 
 // saveDraft adds a version on top of the Translation; the site keeps showing the published one.
 func (c content) saveDraft(ctx context.Context, entry, lang string, in fields) error {
+	if c.role == roleVisitor {
+		return errForbidden
+	}
 	if !known(entry, lang) {
 		return errUnknown
 	}
@@ -107,6 +134,9 @@ func (c content) draft(ctx context.Context, entry, lang string) (fields, transla
 // publish puts the newest version of every language on the site at once, only if all of them are filled in.
 // shortcut: every entry needs all three languages, as the Hero does; Notes, Cases and Projects will publish one language.
 func (c content) publish(ctx context.Context, entry string) error {
+	if err := c.ownerOnly(); err != nil {
+		return err
+	}
 	names, ok := entryFields[entry]
 	if !ok {
 		return errUnknown
@@ -177,6 +207,9 @@ func lockDraft(ctx context.Context, tx pgx.Tx, entry, lang string) (newest, publ
 
 // publishDraft puts the reviewed draft of one Translation on the site, if it is still the newest version.
 func (c content) publishDraft(ctx context.Context, entry, lang string, id int64) error {
+	if err := c.ownerOnly(); err != nil {
+		return err
+	}
 	if !known(entry, lang) {
 		return errUnknown
 	}
@@ -211,6 +244,9 @@ func (c content) publishDraft(ctx context.Context, entry, lang string, id int64)
 
 // reject removes the reviewed draft, every version saved after the published one; the site does not change.
 func (c content) reject(ctx context.Context, entry, lang string, id int64) error {
+	if err := c.ownerOnly(); err != nil {
+		return err
+	}
 	if !known(entry, lang) {
 		return errUnknown
 	}
@@ -252,6 +288,9 @@ func (c content) history(ctx context.Context, entry, lang string) ([]version, er
 
 // restore copies an old version as the new draft; history is never rewritten.
 func (c content) restore(ctx context.Context, entry, lang string, id int64) error {
+	if err := c.ownerOnly(); err != nil {
+		return err
+	}
 	if !known(entry, lang) {
 		return errUnknown
 	}
