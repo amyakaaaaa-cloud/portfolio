@@ -1,0 +1,84 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+)
+
+// startApp runs the whole app over real HTTP on its own fresh database.
+// It returns the base URL and a func that drops the database under the running app.
+func startApp(t *testing.T) (string, func()) {
+	t.Helper()
+	admin := os.Getenv("TEST_DATABASE_URL")
+	if admin == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatal("TEST_DATABASE_URL is not set")
+		}
+		t.Skip("TEST_DATABASE_URL is not set")
+	}
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { conn.Close(ctx) })
+
+	name := "t_" + strings.ToLower(rand.Text())
+	ident := pgx.Identifier{name}.Sanitize()
+	if _, err := conn.Exec(ctx, "CREATE DATABASE "+ident); err != nil {
+		t.Fatal(err)
+	}
+	drop := func() {
+		if _, err := conn.Exec(ctx, "DROP DATABASE IF EXISTS "+ident+" WITH (FORCE)"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(drop)
+
+	u, err := url.Parse(admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Path = "/" + name
+	h, closeApp, err := newApp(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(closeApp)
+	srv := httptest.NewServer(h)
+	t.Cleanup(srv.Close)
+	return srv.URL, drop
+}
+
+func status(t *testing.T, url string) int {
+	t.Helper()
+	res, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	return res.StatusCode
+}
+
+func TestHealthOK(t *testing.T) {
+	base, _ := startApp(t)
+	if got := status(t, base+"/healthz"); got != http.StatusOK {
+		t.Fatalf("GET /healthz = %d, want 200", got)
+	}
+}
+
+func TestHealthFailsWhenDatabaseIsGone(t *testing.T) {
+	base, dropDB := startApp(t)
+	dropDB()
+	if got := status(t, base+"/healthz"); got != http.StatusServiceUnavailable {
+		t.Fatalf("GET /healthz = %d, want 503", got)
+	}
+}
