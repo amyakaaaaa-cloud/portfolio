@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"cmp"
 	"context"
+	_ "embed"
 	"errors"
 	"html/template"
 	"log"
@@ -39,6 +41,27 @@ func preferredLang(header string) string {
 	return best
 }
 
+// portrait is the owner's photo for the Hero: black and white, cut out, shoulders faded at the sides.
+//
+//go:embed portrait.webp
+var portrait []byte
+
+// fontFaces lets the site and the admin use the embedded fonts in the browser.
+const fontFaces = `@font-face{font-family:"Sofia Sans Extra Condensed";font-weight:900;font-display:swap;src:url(/fonts/sofia.ttf)}
+@font-face{font-family:"Golos Text";font-weight:400;font-display:swap;src:url(/fonts/golos.ttf)}
+`
+
+// assetRoutes serves the files built into the program that every page shares.
+func assetRoutes(mux *http.ServeMux) {
+	for path, file := range map[string][]byte{"/fonts/sofia.ttf": sofiaTTF, "/fonts/golos.ttf": golosTTF, "/portrait.webp": portrait} {
+		mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", http.DetectContentType(file))
+			w.Header().Set("Cache-Control", "public, max-age=86400")
+			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(file))
+		})
+	}
+}
+
 var sitePages = template.Must(template.New("").Funcs(siteFuncs).Parse(`
 {{define "top"}}<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8">
@@ -57,48 +80,104 @@ var sitePages = template.Must(template.New("").Funcs(siteFuncs).Parse(`
 {{end}}{{with .Schema}}<script type="application/ld+json">{{.}}</script>
 {{end}}<link rel="alternate" type="application/rss+xml" href="/{{.Lang}}/blog/rss.xml">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
+<link rel="preload" href="/fonts/sofia.ttf" as="font" crossorigin>
 <style>
-:root{--bg:#e4e4e2;--ink:#0b0b0b;--muted:#565654;--rule:#b9b9b6;--accent:#b8123a;color-scheme:light}
+`+fontFaces+`:root{--bg:#e4e4e2;--ink:#0b0b0b;--muted:#565654;--rule:#b9b9b6;--accent:#b8123a;color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0b;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#f5304f;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#0b0b0b;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#f5304f;color-scheme:dark}
-html{scroll-behavior:smooth}
+*,*::before,*::after{box-sizing:border-box}
+:root{--head:60px;--pad:clamp(20px,5vw,90px);--lead:.92}
+:root:lang(uz){--lead:1.04} /* Ğ over Ş needs the room */
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Golos Text",system-ui,sans-serif;font-size:18px;line-height:1.5}
-a{color:inherit}
-header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:12px 32px;align-items:center;justify-content:space-between;padding:16px 5vw;background:var(--bg);border-bottom:1px solid var(--rule)}
-header nav{display:flex;flex-wrap:wrap;gap:8px clamp(14px,3vw,40px)}
-header a{text-decoration:none}header a:hover{text-decoration:underline}
-header button{font:inherit;color:inherit;background:none;border:1px solid var(--rule);border-radius:999px;padding:2px 14px;cursor:pointer}
-[id]{scroll-margin-top:80px}
-.portrait{display:block;width:min(320px,60vw);margin:32px 0;fill:var(--muted)}
-main>section,main>article{padding:0 5vw}
-.btn{display:inline-block;padding:10px 20px;border:1px solid var(--ink);text-decoration:none}
-.btn:first-child{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+a{color:inherit;text-underline-offset:.25em;text-decoration-thickness:1px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.name,.say,h1,h2,.when,.creed h3,.works h3{margin:0;font-family:"Sofia Sans Extra Condensed","Arial Narrow",system-ui,sans-serif;font-weight:900;text-transform:uppercase;line-height:var(--lead);letter-spacing:-.012em;text-wrap:balance;overflow-wrap:anywhere}
+h1{font-size:clamp(44px,8vw,110px)}h2{font-size:min(15vw,30vh)}
+article h2{margin:1.2em 0 .4em;font-size:clamp(28px,3.4vw,44px)}
+header{position:sticky;top:0;z-index:5;display:flex;gap:4px 32px;align-items:center;justify-content:space-between;min-height:var(--head);padding:0 var(--pad);background:var(--bg);border-bottom:1px solid var(--rule);font-size:16px}
+header nav{display:flex;gap:0 clamp(14px,2.4vw,36px)}
+.menu{margin-right:auto}
+header a,header .off{padding:10px 0;text-decoration:none;white-space:nowrap}header a:hover{text-decoration:underline}
+header [hreflang],header .off{text-transform:uppercase}header .off small{text-transform:none}
+header button{font:inherit;color:inherit;background:none;border:1px solid var(--rule);border-radius:999px;padding:4px 14px;cursor:pointer}
 header [aria-current]{color:var(--accent)}
+[id]{scroll-margin-top:var(--head)}
+main>section,main>article{padding:12vh var(--pad)}
+main>section+section{border-top:1px solid var(--rule)}
+.btn{display:inline-block;padding:12px 22px;border:1px solid var(--ink);text-decoration:none}
+.btn:first-child{background:var(--accent);border-color:var(--accent);color:var(--bg)}.btn:first-child:focus-visible{outline-color:var(--ink)}
 .offers{display:inline-block;margin:0;padding:4px 14px;border:1px solid var(--accent);border-radius:999px;color:var(--accent)}
-main>section.contacts{padding:14vh 5vw;background:var(--accent);color:var(--bg)}
-.contacts .offers{border-color:currentColor;color:inherit}
-.contacts a:focus-visible{outline:2px solid var(--ink)}
-.contacts ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 1.2em;font-size:clamp(20px,2vw,30px)}
-.track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;list-style:none;padding:0}
-.track li{flex:0 0 min(80vw,320px);scroll-snap-align:start}
-.creed{list-style:none;padding:0}
-.creed li{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;justify-content:center}
-.track li,.creed li{animation:rise .6s ease-out both}
-@keyframes rise{from{opacity:0;transform:translateY(24px)}}
-.works{list-style:none;padding:0}
-.works li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px 32px;padding:24px 0;border-top:1px solid var(--rule)}
-@media (max-width:700px){.works li{grid-template-columns:1fr}}
+main>.hero,main>.path,main>.principles{padding:0}
+.hero .stick{position:relative;display:grid;align-items:end;min-height:calc(100vh - var(--head));min-height:calc(100svh - var(--head));overflow:clip}
+.name{position:absolute;inset:3vh 0 auto;text-align:center;font-size:min(19vw,56vh)}
+.portrait{position:absolute;left:50%;bottom:0;width:min(66vh,40vw);height:auto;translate:-50%}
+.intro{position:relative;display:grid;grid-template-columns:1fr 1fr;column-gap:min(66vh,40vw);align-items:end;gap:20px min(66vh,40vw);padding:0 var(--pad) 5vh}
+.intro>*{margin:0;justify-self:start}.intro h1{font-size:clamp(30px,3.4vw,60px)}
+.intro .sub{font-size:16px}.intro .cta{grid-area:2/1;display:flex;flex-wrap:wrap;gap:10px}
+.say{display:none}
+.path h2,.principles h2{padding:28px var(--pad) 0;font-size:clamp(26px,3vw,44px);color:var(--muted)}
+.track{display:flex;margin:0;padding:0;overflow-x:auto;scroll-snap-type:x proximity;list-style:none}
+.track li{flex:none;width:min(80vw,760px);padding:5vh var(--pad);border-right:1px solid var(--rule);scroll-snap-align:start}
+.when{font-size:min(17vw,22vh)}
+.track h3{margin:22px 0 10px;font-size:clamp(22px,2.2vw,34px);font-weight:400;line-height:1.2}.track p{max-width:32em;margin:0;color:var(--muted)}
+.creed{list-style:none;margin:28px 0 0;padding:0}
+.creed li{display:grid;align-content:center;min-height:calc(100vh - var(--head));min-height:calc(100svh - var(--head));padding:40px var(--pad);border-top:1px solid var(--rule)}
+.creed h3{font-size:min(11.4vw,23vh)}.creed p{max-width:34em;margin:26px 0 0;color:var(--muted)}
+#works h2,#notes h2{margin-bottom:36px}
+.works{list-style:none;margin:36px 0 0;padding:0}
+.works li{display:grid;grid-template-columns:1.15fr 1fr;gap:8px clamp(28px,5vw,90px);padding:20px 0;border-top:1px solid var(--rule)}
+.works h3{font-size:clamp(34px,4.4vw,66px)}.works p{margin:0 0 20px}.works .mark{margin:6px 0 0;font-size:15px}
+.works h3 button{all:unset;display:block;width:100%;cursor:pointer}.works h3 button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.works li>div{transition:opacity .2s}.works.pick li:not(.lit)>div:first-child{opacity:.35}
+.panel li:not(.on) h3{color:var(--muted)}.panel h3:hover,.panel .on h3{color:var(--ink)}
+.panel .on .mark{color:var(--accent)}.panel li:not(.on)>div+div{display:none}
+@media (min-width:901px){.panel{display:grid;grid-template-columns:1.15fr 1fr;column-gap:clamp(28px,5vw,90px)}
+.panel li{display:contents}.panel li>div:first-child{grid-column:1;padding:14px 0;border-top:1px solid var(--rule)}
+.panel .on>div:first-child{padding-top:11px;border-top:4px solid var(--accent)}
+.panel li>div+div{grid-area:1/2/span 99;align-self:start;position:sticky;top:calc(var(--head) + 24px)}}
 .skills{display:flex;flex-wrap:wrap;gap:8px}
-.skills button{font:inherit;color:inherit;background:none;border:1px solid var(--rule);padding:6px 14px;cursor:pointer}
+.skills button{font:inherit;font-size:16px;color:inherit;background:none;border:1px solid var(--rule);padding:9px 14px;cursor:pointer}
 .skills button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
-.works li{transition:opacity .3s}
-.works.pick li:not(.lit){opacity:.4}
-.works .lit{border-top-color:var(--accent)}.works .lit h3{color:var(--accent)}
+#used-in{min-height:1.5em}
 .mark,.off,dt{color:var(--muted)}
-.notes{list-style:none;padding:0}.notes li{padding:16px 0;border-top:1px solid var(--rule)}
-.note{max-width:72ch}article img{max-width:100%;height:auto}article small.mark{margin-bottom:1.2em}.note pre,.note table{display:block;overflow-x:auto}
-.work{max-width:72ch}.work p{white-space:pre-line}.work .shots p{white-space:normal}
-dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}dd{margin:0}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 20px;margin:0 0 20px}dd{margin:0}
+.notes{list-style:none;padding:0}.notes li{display:flex;flex-wrap:wrap;gap:4px 28px;padding:18px 0;border-top:1px solid var(--rule)}.notes a{font-size:clamp(19px,1.8vw,26px)}
+.note,.work{box-sizing:content-box;max-width:72ch}article img{max-width:100%;height:auto}article small.mark{margin-bottom:1.2em}.note pre,.note table{display:block;overflow-x:auto}
+.work p{white-space:pre-line}.work .shots p{white-space:normal}
+main>section.contacts{padding:14vh var(--pad);background:var(--accent);color:var(--bg);border:0}
+.contacts p{max-width:34em;margin:28px 0}.contacts .offers{border-color:currentColor;color:inherit}
+.contacts a:focus-visible{outline-color:var(--ink)}
+.contacts ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 1.2em;font-size:clamp(20px,2vw,30px)}.contacts li a{display:inline-block;padding:8px 0}
+@media (max-width:900px){:root{--head:44px}
+header{top:-44px;flex-wrap:wrap}.menu{order:1;flex:0 0 100%;min-width:0;overflow-x:auto;scrollbar-width:none}
+.name{inset:6px 0 auto;font-size:min(30vw,26vh)}
+.portrait{bottom:auto;top:min(15vw,13vh);width:min(80vw,44vh);mask-image:linear-gradient(#000 80%,transparent)}
+.track li{padding-block:11vh}
+.intro{grid-template-columns:1fr;gap:12px;padding:72px var(--pad) 18px;background:linear-gradient(transparent,var(--bg) 72px)}
+.intro .cta{grid-area:auto}.intro .btn{padding:10px 16px}.intro .sub{font-size:15px;line-height:1.4}
+.hero .stick{min-height:calc(100vh - 89px);min-height:calc(100svh - 89px)}
+.works li{grid-template-columns:1fr}.panel .on{border-top:4px solid var(--accent);padding-top:17px}}
+/* Motion follows the scroll. A browser without scroll timelines, or a low window, keeps the plain page above. */
+@supports (animation-timeline:view()){@media (prefers-reduced-motion:no-preference) and (min-height:640px){
+.hero{height:230vh;view-timeline:--hero;view-timeline-inset:var(--head) 0}
+.path{height:calc(100vh + var(--n)*45vh);view-timeline:--path;view-timeline-inset:var(--head) 0}
+.hero .stick,.path .stick{position:sticky;top:var(--head)}
+.path .stick{display:flex;flex-direction:column;height:calc(100vh - var(--head));height:calc(100svh - var(--head));overflow:clip}
+.name,.portrait,.intro,.say{animation:leave linear both;animation-timeline:--hero;animation-range:contain 0% contain 60%}
+.portrait{animation-name:recede;transform-origin:50% 100%}
+.intro{animation-name:hide;animation-range:contain 0% contain 22%}
+.say{position:absolute;inset:0;display:grid;align-content:center;padding:0 var(--pad);font-size:min(11.4vw,17vh);pointer-events:none;animation-name:arrive;animation-range:contain 40% contain 75%}
+.track{flex:1;width:max-content;min-width:100%;overflow:visible;animation:slide linear both;animation-timeline:--path;animation-range:contain}
+.path .stick::after{content:"";position:absolute;inset:auto 0 0;height:6px;background:var(--accent);transform-origin:0 0;animation:fill linear both;animation-timeline:--path;animation-range:contain}
+.creed li>*{animation:arrive linear both;animation-timeline:view();animation-range:entry 0% entry 90%}
+}}
+@keyframes leave{to{scale:1.35;opacity:0}}
+@keyframes recede{to{scale:1.16;opacity:.14}}
+@keyframes hide{to{opacity:0;visibility:hidden}}
+@keyframes arrive{from{opacity:0;translate:0 12vh}}
+@keyframes slide{to{transform:translateX(calc(100vw - 100%))}}
+@keyframes fill{from{transform:scaleX(0)}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>{{end}}
 
@@ -161,18 +240,18 @@ const t=dark()?"light":"dark";d.dataset.theme=t;b.setAttribute("aria-pressed",t=
 {{- if .Contacts}}<a href="#contacts">{{.Labels.Contacts}}</a>{{end -}}
 </nav>{{template "switch" .}}
 <main>
-{{with .Hero}}<section class="hero" id="top">
-{{/* shortcut: a drawn placeholder until the Images module serves the real portrait. */ -}}
-<svg class="portrait" viewBox="0 0 600 700" role="img" aria-label="{{.name}}"><circle cx="300" cy="230" r="130"/><path d="M60 700c0-170 110-280 240-280s240 110 240 280z"/></svg>
-<div><p>{{.name}}</p>
-<h1>{{.title}}</h1>
-<p>{{.subtitle}}</p>
-{{if $.Open}}<p class="offers">{{$.Labels.Open}}</p>{{end}}
-<p><a class="btn" href="#contacts">{{$.Labels.Contact}}</a> <a class="btn" href="/{{$.Lang}}/resume.pdf">{{$.Labels.Resume}}</a></p></div>
-</section>{{end}}
-{{with .Path}}<section class="path" id="path"><h2>{{$.Labels.Path}}</h2><ol class="track">
-{{range .}}<li><b>{{.when}}</b><h3>{{.title}}</h3><p>{{.text}}</p></li>
-{{end}}</ol></section>{{end}}
+{{with .Hero}}<section class="hero" id="top"><div class="stick">
+<p class="name">{{.name}}</p>
+<img class="portrait" src="/portrait.webp" alt="{{.name}}" width="800" height="1000" fetchpriority="high">
+<div class="intro"><h1>{{.title}}</h1>
+<p class="sub">{{.subtitle}}</p>
+<p class="cta"><a class="btn" href="#contacts">{{$.Labels.Contact}}</a> <a class="btn" href="/{{$.Lang}}/resume.pdf">{{$.Labels.Resume}}</a></p>
+{{if $.Open}}<p class="offers">{{$.Labels.Open}}</p>{{end}}</div>
+<p class="say" aria-hidden="true">{{.title}}</p>
+</div></section>{{end}}
+{{with .Path}}<section class="path" id="path" style="--n:{{len .}}"><div class="stick"><h2>{{$.Labels.Path}}</h2><ol class="track">
+{{range .}}<li><div class="when">{{.when}}</div><h3>{{.title}}</h3><p>{{.text}}</p></li>
+{{end}}</ol></div></section>{{end}}
 {{if or .Works .Skills}}<section id="works"><h2>{{.Labels.Works}}</h2>
 {{with .Skills}}<p id="skills-hint">{{$.Labels.Skills}}</p>
 <div class="skills" role="group" aria-labelledby="skills-hint">{{range .}}<button type="button" aria-pressed="false" data-works="{{range .Works}}{{.}} {{end}}">{{.Name}}</button>
@@ -180,12 +259,17 @@ const t=dark()?"light":"dark";d.dataset.theme=t;b.setAttribute("aria-pressed",t=
 <ol class="works">
 {{range .Works}}<li id="work-{{.ID}}"><div><h3>{{.Text.title}}</h3><p class="mark">{{if eq .Kind "case"}}{{$.Labels.ForWork}}{{else}}{{$.Labels.Personal}}{{end}}</p></div>
 <div><p>{{.Text.summary}}</p>{{template "facts" (card $.Labels .Text)}}<p><a href="/{{$.Lang}}/{{.Kind}}s/{{.Slug}}">{{$.Labels.More}}</a></p></div></li>
-{{end}}</ol></section>{{end}}
-{{if .Skills}}<script>{const bs=document.querySelectorAll(".skills button"),list=document.querySelector(".works"),st=document.getElementById("used-in");
-bs.forEach(b=>b.onclick=()=>{const on=b.getAttribute("aria-pressed")!=="true",ids=b.dataset.works.split(" "),names=[];
+{{end}}</ol></section>
+<script>{const list=document.querySelector(".works"),all=[...list.children],bs=document.querySelectorAll(".skills button"),st=document.getElementById("used-in");
+const open=li=>all.forEach(o=>{o.classList.toggle("on",o===li);o.querySelector("h3 button").setAttribute("aria-expanded",o===li)});
+for(const li of all){const h=li.querySelector("h3"),b=document.createElement("button");b.type="button";b.append(...h.childNodes);h.append(b);
+b.onclick=()=>{open(li);b.scrollIntoView({block:"nearest"})}}
+if(all.length){list.classList.add("panel");open(all[0])}
+bs.forEach(b=>b.onclick=()=>{const on=b.getAttribute("aria-pressed")!=="true",ids=b.dataset.works.split(" "),lit=all.filter(li=>on&&ids.includes(li.id.slice(5)));
 bs.forEach(o=>o.setAttribute("aria-pressed",on&&o===b));list.classList.toggle("pick",on);
-for(const li of list.children){const lit=on&&ids.includes(li.id.slice(5));li.classList.toggle("lit",lit);if(lit)names.push(li.querySelector("h3").textContent)}
-st.textContent=names.length?st.dataset.label+": "+names.join(", "):""})}</script>{{end}}
+all.forEach(li=>li.classList.toggle("lit",lit.includes(li)));
+if(lit.length&&!lit.some(li=>li.classList.contains("on")))open(lit[0]);
+st.textContent=lit.length?st.dataset.label+": "+lit.map(li=>li.querySelector("h3").textContent).join(", "):""})}</script>{{end}}
 {{with .Principles}}<section class="principles" id="principles"><h2>{{$.Labels.Principles}}</h2><ol class="creed">
 <li><h3>{{.title1}}</h3><p>{{.text1}}</p></li>
 <li><h3>{{.title2}}</h3><p>{{.text2}}</p></li>
@@ -498,6 +582,7 @@ func siteHandler(mux *http.ServeMux, c content) {
 		http.Redirect(w, r, next, http.StatusFound)
 	})
 	mux.HandleFunc("GET /og/{lang}/{name}", ogHandler(c))
+	assetRoutes(mux)
 	seoRoutes(mux, c)
 	for _, lang := range langs {
 		// Each language page shows itself as it is, whatever the cookie or browser says.
