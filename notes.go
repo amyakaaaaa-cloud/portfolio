@@ -277,7 +277,7 @@ func blog(ctx context.Context, c content, lang, tag string) (blogPage, error) {
 		p.Title = "#" + tag
 	}
 	p.Title += " — " + siteName
-	p.OG = ogAddress("blog", lang, fields{"title": p.Labels.Blog})
+	p.OG = ogAddress("blog", lang, blogForOG(lang))
 	for _, l := range langs {
 		notes, err := c.publishedNotes(ctx, l, tag)
 		if err != nil {

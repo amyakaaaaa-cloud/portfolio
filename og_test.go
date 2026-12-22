@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"html"
+	"image"
 	"image/color"
 	"net/http"
 	"net/url"
@@ -46,11 +48,11 @@ func TestEveryPublishedPageHasOGPictureInItsLanguage(t *testing.T) {
 			if b := served(t, base+address).Bounds(); b.Dx() != 1200 || b.Dy() != 630 {
 				t.Errorf("OG picture of /%s%s is %v, want 1200x630", lang, path, b)
 			}
-			_, bytes := page(t, base+address)
-			if other, ok := seen[bytes]; ok {
+			_, file := page(t, base+address)
+			if other, ok := seen[file]; ok {
 				t.Errorf("/%s%s has the same OG picture as %s", lang, path, other)
 			}
-			seen[bytes] = "/" + lang + path
+			seen[file] = "/" + lang + path
 		}
 	}
 
@@ -86,8 +88,8 @@ func TestLongTitleFitsOGPicture(t *testing.T) {
 		for _, last := range []string{"А", "Ж"} { // a cut title would lose its end and look the same
 			publishNote(t, base, session, csrf, note, "ru", title+last, "text")
 			address := ogOf(t, base+"/ru/blog/long")
-			_, bytes := page(t, base+address)
-			pictures = append(pictures, bytes)
+			_, file := page(t, base+address)
+			pictures = append(pictures, file)
 			img := served(t, base+address)
 			ground := color.RGBAModel.Convert(img.At(0, 0))
 			for y := range 630 {
@@ -128,7 +130,7 @@ func TestOwnOGPictureReplacesTheAutomatic(t *testing.T) {
 				t.Errorf("OG picture of %s = %q, want the uploaded %q", c.page, got, address)
 			}
 		}
-		for _, og := range []string{"https://evil.example/a.png", "/img/none.jpg", "/admin/"} {
+		for _, og := range []string{"https://evil.example/a.png", "/img/none.jpg", "/img/ffffffffffffffff.jpg", "/admin/"} {
 			save(c.entry, "ru", og)
 			res, body := send(t, "POST", base+"/admin/"+c.entry+"/publish", session, url.Values{"csrf": {csrf}, "lang": {"ru"}})
 			if res.StatusCode != http.StatusUnprocessableEntity || !strings.Contains(body, `role="alert"`) || !strings.Contains(body, "OG-картинка") {
@@ -147,6 +149,33 @@ func TestOwnOGPictureReplacesTheAutomatic(t *testing.T) {
 		if got := ogOf(t, base+c.page); !strings.HasPrefix(got, "/og/ru/") {
 			t.Errorf("OG picture of %s = %q, want the automatic one again", c.page, got)
 		}
+	}
+}
+
+// The tails of Ş and Ç must not touch the marks of Ö and Ğ on the next line.
+func TestOGLinesDoNotTouch(t *testing.T) {
+	picture, err := drawOG("ŞÇŞÇŞÇŞÇŞÇŞÇŞÇ ÖĞÖĞÖĞÖĞÖĞÖĞÖĞ", "-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, _, err := image.Decode(bytes.NewReader(picture))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bands, inked := 0, false // runs of rows with ink: the first line, the marks of the second, its letters
+	for y := range 500 {
+		ink := false
+		for x := range 1200 {
+			r, _, _, _ := img.At(x, y).RGBA()
+			ink = ink || r > 0x4000
+		}
+		if ink && !inked {
+			bands++
+		}
+		inked = ink
+	}
+	if bands != 3 {
+		t.Errorf("the title has %d separate bands, want 3", bands)
 	}
 }
 

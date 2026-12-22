@@ -24,7 +24,7 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
-// siteName signs every page and OG picture.
+// siteName ends the page titles and signs the automatic OG pictures.
 const siteName = "Amir Yusupov"
 
 // The fonts are static cuts of the variable ones, see README: x/image cannot pick a weight.
@@ -47,6 +47,9 @@ func mustFont(ttf []byte) *sfnt.Font {
 }
 
 const ogWidth, ogHeight, ogMargin = 1200, 630, 70
+
+// lineStep is the height of a line in sizes: in Sofia the marks of Ğ and Ş take 1.05 of the size together.
+const lineStep = 1.1
 
 // fitted is text broken into lines at the biggest size that keeps all of it inside a box.
 type fitted struct {
@@ -75,17 +78,17 @@ func fit(f *sfnt.Font, text string, size float64, w, h int) (fitted, error) {
 			wide = wide || font.MeasureString(face, word).Ceil() > w
 		}
 		// Under 4 points nothing is readable anyway, so an absurdly long text stops there.
-		if !wide && float64(len(t.lines))*size <= float64(h) || size < 4 {
+		if !wide && float64(len(t.lines))*size*lineStep <= float64(h) || size < 4 {
 			return t, nil
 		}
 	}
 }
 
-// draw writes the lines down from y, one size apart: room for the marks of Ğ above and Ş below.
+// draw writes the lines down from y.
 func (t fitted) draw(dst draw.Image, c color.Color, y int) {
 	for i, line := range t.lines {
 		d := font.Drawer{Dst: dst, Src: image.NewUniform(c), Face: t.face,
-			Dot: fixed.P(ogMargin, y+int(t.size*(float64(i)+0.85)))}
+			Dot: fixed.P(ogMargin, y+int(t.size*(float64(i)*lineStep+0.86)))}
 		d.DrawString(line)
 	}
 }
@@ -126,26 +129,29 @@ func ownPicture(f fields) (address string, ok bool) {
 	return "/img/" + m[1], true
 }
 
-// ogTexts returns the title and the name on the automatic picture of the published text f.
-func ogTexts(f fields) (title, name string) { return f["title"], cmp.Or(f["name"], siteName) }
+// ogTitleAndName returns the title and the name on the automatic picture of the published text f.
+func ogTitleAndName(f fields) (title, name string) { return f["title"], cmp.Or(f["name"], siteName) }
 
 // ogAddress is the full address of the OG picture of an entry with the published text f.
 func ogAddress(entry, lang string, f fields) string {
 	if own, _ := ownPicture(f); own != "" {
 		return siteOrigin + own
 	}
-	title, name := ogTexts(f)
+	title, name := ogTitleAndName(f)
 	// Social networks keep a picture by its address, so a new text needs a new one.
 	return fmt.Sprintf("%s/og/%s/%s.png?v=%08x", siteOrigin, lang, entry, crc32.ChecksumIEEE([]byte(title+"\n"+name)))
 }
 
-// ogText returns the published text of a page that has an OG picture, nil if there is no such page.
-func ogText(ctx context.Context, c content, entry, lang string) (fields, error) {
+// blogForOG is what the OG picture of the list of Notes says.
+func blogForOG(lang string) fields { return fields{"title": siteLabels[lang].Blog} }
+
+// publishedForOG returns the published text of a page that has an OG picture, nil if there is no such page.
+func publishedForOG(ctx context.Context, c content, entry, lang string) (fields, error) {
 	if !slices.Contains(langs, lang) {
 		return nil, nil
 	}
 	if entry == "blog" {
-		return fields{"title": siteLabels[lang].Blog}, nil
+		return blogForOG(lang), nil
 	}
 	if _, _, ok := pageOf(entry); !ok && entry != "hero" {
 		return nil, nil
@@ -162,16 +168,18 @@ func ogHandler(c content) http.HandlerFunc {
 			http.NotFound(w, r)
 			return
 		}
-		f, err := ogText(r.Context(), c, entry, r.PathValue("lang"))
+		f, err := publishedForOG(r.Context(), c, entry, r.PathValue("lang"))
 		if err == nil && f == nil {
 			http.NotFound(w, r)
 			return
 		}
 		var picture []byte
 		if err == nil {
-			one.Lock()
-			picture, err = drawOG(ogTexts(f))
-			one.Unlock()
+			picture, err = func() ([]byte, error) {
+				one.Lock()
+				defer one.Unlock()
+				return drawOG(ogTitleAndName(f))
+			}()
 		}
 		if err != nil {
 			log.Printf("og %s: %v", r.URL.Path, err)

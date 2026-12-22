@@ -106,11 +106,11 @@ func unfilled(entry string, f fields) bool {
 }
 
 // badPicture says why the pictures of a filled Translation keep it off the site, nil if they do not.
-func badPicture(f fields) error {
+func (c content) badPicture(f fields) error {
 	if lacksAlt(f) {
 		return errNoAlt
 	}
-	if _, ok := ownPicture(f); !ok {
+	if own, ok := ownPicture(f); !ok || own != "" && !c.pictures.has(own) {
 		return errOwnOG
 	}
 	return nil
@@ -164,8 +164,9 @@ var errForbidden = errors.New("not allowed for this role")
 
 // content owns Translations, their versions and publishing.
 type content struct {
-	pool *pgxpool.Pool
-	role role
+	pool     *pgxpool.Pool
+	role     role
+	pictures images // to check that a picture is uploaded
 }
 
 // ownerOnly guards every action that changes the site or rewrites what the owner reviewed.
@@ -288,7 +289,7 @@ func (c content) publish(ctx context.Context, entry, lang string) error {
 			}
 			if unfilled(entry, f) {
 				missing = append(missing, lang)
-			} else if err := badPicture(f); err != nil {
+			} else if err := c.badPicture(f); err != nil {
 				return err
 			}
 			latest[lang] = id
@@ -360,7 +361,7 @@ func (c content) publishDraft(ctx context.Context, entry, lang string, id int64)
 		if unfilled(entry, f) {
 			return incompleteError{[]string{lang}}
 		}
-		if err := badPicture(f); err != nil {
+		if err := c.badPicture(f); err != nil {
 			return err
 		}
 		if _, _, one := pageOf(entry); !one {

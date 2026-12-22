@@ -100,6 +100,12 @@ func pictureCaption(address, lang string) string {
 	return ""
 }
 
+// has says a picture with this address is uploaded.
+func (s images) has(address string) bool {
+	_, err := os.Stat(filepath.Join(s.dir, strings.TrimPrefix(address, "/img/")))
+	return err == nil
+}
+
 // list returns the names of the pictures, newest first.
 func (s images) list() ([]string, error) {
 	entries, err := os.ReadDir(s.dir)
