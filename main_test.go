@@ -14,8 +14,8 @@ import (
 )
 
 // startApp runs the whole app over real HTTP on its own fresh database.
-// It returns the base URL and a func that drops the database under the running app.
-func startApp(t *testing.T) (string, func()) {
+// It returns the base URL, the database URL and a func that drops the database under the running app.
+func startApp(t *testing.T) (string, string, func()) {
 	t.Helper()
 	admin := os.Getenv("TEST_DATABASE_URL")
 	if admin == "" {
@@ -55,7 +55,7 @@ func startApp(t *testing.T) (string, func()) {
 	t.Cleanup(closeApp)
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	return srv.URL, drop
+	return srv.URL, u.String(), drop
 }
 
 func status(t *testing.T, url string) int {
@@ -69,14 +69,14 @@ func status(t *testing.T, url string) int {
 }
 
 func TestHealthOK(t *testing.T) {
-	base, _ := startApp(t)
+	base, _, _ := startApp(t)
 	if got := status(t, base+"/healthz"); got != http.StatusOK {
 		t.Fatalf("GET /healthz = %d, want 200", got)
 	}
 }
 
 func TestHealthFailsWhenDatabaseIsGone(t *testing.T) {
-	base, dropDB := startApp(t)
+	base, _, dropDB := startApp(t)
 	dropDB()
 	if got := status(t, base+"/healthz"); got != http.StatusServiceUnavailable {
 		t.Fatalf("GET /healthz = %d, want 503", got)

@@ -25,7 +25,13 @@ var migrations embed.FS
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx); err != nil {
+	var err error
+	if len(os.Args) > 1 && os.Args[1] == "set-password" {
+		err = setPasswordCmd(ctx, os.Getenv("DATABASE_URL"), os.Args[2:], os.Stdin)
+	} else {
+		err = run(ctx)
+	}
+	if err != nil {
 		log.Fatal(err)
 	}
 }
@@ -60,13 +66,9 @@ func run(ctx context.Context) error {
 
 // newApp connects to the database, applies migrations and returns the whole site as one handler.
 func newApp(ctx context.Context, dbURL string) (http.Handler, func(), error) {
-	pool, err := pgxpool.New(ctx, dbURL)
+	pool, err := openDB(ctx, dbURL)
 	if err != nil {
 		return nil, nil, err
-	}
-	if err := migrate(ctx, pool); err != nil {
-		pool.Close()
-		return nil, nil, fmt.Errorf("migrate: %w", err)
 	}
 
 	mux := http.NewServeMux()
@@ -80,7 +82,21 @@ func newApp(ctx context.Context, dbURL string) (http.Handler, func(), error) {
 		}
 		fmt.Fprintln(w, "ok")
 	})
+	mux.Handle("/admin/", adminHandler(auth{pool}))
 	return mux, pool.Close, nil
+}
+
+// openDB connects to the database and applies migrations.
+func openDB(ctx context.Context, dbURL string) (*pgxpool.Pool, error) {
+	pool, err := pgxpool.New(ctx, dbURL)
+	if err != nil {
+		return nil, err
+	}
+	if err := migrate(ctx, pool); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate: %w", err)
+	}
+	return pool, nil
 }
 
 func migrate(ctx context.Context, pool *pgxpool.Pool) error {
