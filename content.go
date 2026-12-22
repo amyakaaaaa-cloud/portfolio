@@ -465,14 +465,14 @@ func (c content) experience(ctx context.Context) ([]experienceRecord, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[experienceRecord])
 }
 
-// openToOffers says whether the «Открыт к предложениям» badge is on.
+// openToOffers says whether the Плашка «Открыт к предложениям» is on.
 func (c content) openToOffers(ctx context.Context) (bool, error) {
 	var open bool
 	err := c.pool.QueryRow(ctx, `SELECT open_to_offers FROM site_flags`).Scan(&open)
 	return open, err
 }
 
-// setOpenToOffers turns the badge on or off in every language at once.
+// setOpenToOffers turns the Плашка on or off in every language at once.
 func (c content) setOpenToOffers(ctx context.Context, open bool) error {
 	if err := c.ownerOnly(); err != nil {
 		return err

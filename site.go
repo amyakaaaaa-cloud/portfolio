@@ -56,11 +56,13 @@ header button{font:inherit;color:inherit;background:none;border:1px solid var(--
 .portrait{display:block;width:min(320px,60vw);margin:32px 0;fill:var(--muted)}
 main>section{padding:0 5vw}
 .btn{display:inline-block;padding:10px 20px;border:1px solid var(--ink);text-decoration:none}
-.btn:first-child{background:var(--accent);border-color:var(--accent);color:#fff}
-.badge{display:inline-block;margin:0;padding:4px 14px;border:1px solid var(--accent);border-radius:999px;color:var(--accent)}
-main>section.contacts{padding:14vh 5vw;background:var(--ink);color:var(--bg)}
+.btn:first-child{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+header [aria-current]{color:var(--accent)}
+.offers{display:inline-block;margin:0;padding:4px 14px;border:1px solid var(--accent);border-radius:999px;color:var(--accent)}
+main>section.contacts{padding:14vh 5vw;background:var(--accent);color:var(--bg)}
+.contacts .offers{border-color:currentColor;color:inherit}
+.contacts a:focus-visible{outline:2px solid var(--ink)}
 .contacts ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 1.2em;font-size:clamp(20px,2vw,30px)}
-.contacts a:hover{color:var(--accent)}
 .track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;list-style:none;padding:0}
 .track li{flex:0 0 min(80vw,320px);scroll-snap-align:start}
 .creed{list-style:none;padding:0}
@@ -83,7 +85,7 @@ main>section.contacts{padding:14vh 5vw;background:var(--ink);color:var(--bg)}
 <div><p>{{.name}}</p>
 <h1>{{.title}}</h1>
 <p>{{.subtitle}}</p>
-{{if $.Open}}<p class="badge">{{$.Labels.Open}}</p>{{end}}
+{{if $.Open}}<p class="offers">{{$.Labels.Open}}</p>{{end}}
 <p><a class="btn" href="#contacts">{{$.Labels.Contact}}</a> <a class="btn" href="/{{$.Lang}}/resume.pdf">{{$.Labels.Resume}}</a></p></div>
 </section>{{end}}
 {{with .Path}}<section class="path" id="path"><h2>{{$.Labels.Path}}</h2><ol class="track">
@@ -95,19 +97,19 @@ main>section.contacts{padding:14vh 5vw;background:var(--ink);color:var(--bg)}
 <li><h3>{{.title3}}</h3><p>{{.text3}}</p></li>
 </ol></section>{{end}}
 {{with .Contacts}}<section class="contacts" id="contacts"><h2>{{$.Labels.Contacts}}</h2>
-{{if $.Open}}<p class="badge">{{$.Labels.Open}}</p>{{end}}
+{{if $.Open}}<p class="offers">{{$.Labels.Open}}</p>{{end}}
 <p>{{.text}}</p>
 <ul>
-<li><a href="{{.telegram}}">Telegram</a></li>
+<li><a href="{{web .telegram}}">Telegram</a></li>
 <li><a href="mailto:{{.email}}" aria-label="{{$.Labels.Email}}">{{.email}}</a></li>
 <li><a href="tel:{{dial .phone}}" aria-label="{{$.Labels.Phone}}">{{.phone}}</a></li>
-<li><a href="{{.linkedin}}">{{if hh .linkedin}}hh{{else}}LinkedIn{{end}}</a></li>
-<li><a href="{{.github}}">GitHub</a></li>
+<li><a href="{{web .linkedin}}">{{if hh .linkedin}}hh{{else}}LinkedIn{{end}}</a></li>
+<li><a href="{{web .github}}">GitHub</a></li>
 </ul></section>{{end}}
 </main>
-<script>{const b=document.getElementById("theme"),d=document.documentElement;b.hidden=false;b.onclick=()=>{
-const t=(d.dataset.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"))==="dark"?"light":"dark";
-d.dataset.theme=t;try{localStorage.setItem("theme",t)}catch{}}}</script>
+<script>{const b=document.getElementById("theme"),d=document.documentElement;const dark=()=>(d.dataset.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"))==="dark";
+b.hidden=false;b.setAttribute("aria-pressed",dark());b.onclick=()=>{
+const t=dark()?"light":"dark";d.dataset.theme=t;b.setAttribute("aria-pressed",t==="dark");try{localStorage.setItem("theme",t)}catch{}}}</script>
 </body></html>{{end}}
 `))
 
@@ -122,20 +124,32 @@ var siteFuncs = template.FuncMap{
 			return -1
 		}, phone)
 	},
+	// web adds https:// to a link typed without a scheme, so it does not turn into a path on this site.
+	"web": web,
 	// hh says the LinkedIn/hh link points at hh rather than LinkedIn.
 	"hh": func(link string) bool {
-		u, err := url.Parse(link)
+		u, err := url.Parse(web(link))
 		return err == nil && (strings.HasPrefix(u.Hostname(), "hh.") || strings.Contains(u.Hostname(), ".hh."))
 	},
+}
+
+func web(link string) string {
+	if strings.Contains(link, "://") {
+		return link
+	}
+	return "https://" + link
 }
 
 // labels are the site's own words, which live in code rather than in Content.
 type labels struct{ Contact, Resume, Path, Principles, Contacts, Open, Menu, Theme, Email, Phone string }
 
 var siteLabels = map[string]labels{
-	"ru": {"Связаться", "Резюме PDF", "Путь", "Принципы", "Контакты", "Открыт к предложениям", "Разделы", "Тема", "Почта", "Телефон"},
-	"en": {"Contact", "Résumé PDF", "Path", "Principles", "Contacts", "Open to offers", "Sections", "Theme", "Email", "Phone"},
-	"uz": {"Boğlanish", "Rezyume PDF", "Yöl", "Tamoyillar", "Kontaktlar", "Takliflarga oçiq", "Bölimlar", "Mavzu", "Poçta", "Telefon"},
+	"ru": {Contact: "Связаться", Resume: "Резюме PDF", Path: "Путь", Principles: "Принципы", Contacts: "Контакты",
+		Open: "Открыт к предложениям", Menu: "Разделы", Theme: "Тема", Email: "Почта", Phone: "Телефон"},
+	"en": {Contact: "Contact", Resume: "Résumé PDF", Path: "Path", Principles: "Principles", Contacts: "Contacts",
+		Open: "Open to offers", Menu: "Sections", Theme: "Theme", Email: "Email", Phone: "Phone"},
+	"uz": {Contact: "Boğlanish", Resume: "Rezyume PDF", Path: "Yöl", Principles: "Tamoyillar", Contacts: "Kontaktlar",
+		Open: "Takliflarga oçiq", Menu: "Bölimlar", Theme: "Mavzu", Email: "Poçta", Phone: "Telefon"},
 }
 
 type homePage struct {
@@ -146,7 +160,7 @@ type homePage struct {
 	Path       []fields // published records marked for the Path, in the owner's order
 	Principles fields   // nil until published
 	Contacts   fields   // nil until published
-	Open       bool     // the «Открыт к предложениям» badge is on
+	Open       bool     // the Плашка «Открыт к предложениям» is on
 	Preview    bool     // a draft shown to the owner, kept out of search
 }
 
