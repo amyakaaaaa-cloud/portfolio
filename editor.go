@@ -12,7 +12,7 @@ import (
 
 var _ = template.Must(adminPages.Parse(`
 {{define "entry"}}{{template "head" (print .Title " — " .LangUpper)}}
-<p><a href="/admin/">Админка</a>{{if .Experience}} · <a href="/admin/experience">Опыт</a>{{end}}{{if .Work}} · <a href="/admin/works">Кейсы и Проекты</a>{{end}}</p>
+<p><a href="/admin/">Админка</a>{{if .Experience}} · <a href="/admin/experience">Опыт</a>{{end}}{{if .Work}} · <a href="/admin/works">Кейсы и Проекты</a>{{end}}{{if .Skill}} · <a href="/admin/skills">Навыки</a>{{end}}</p>
 <h1>{{.Title}} — {{.LangUpper}}</h1>
 <nav>{{range .Langs}} <a href="/admin/{{$.Entry}}/{{.}}"{{if eq . $.Lang}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
@@ -75,6 +75,21 @@ var _ = template.Must(adminPages.Parse(`
 {{end}}</ol>{{else}}<p>Записей ещё нет.</p>{{end}}
 </body></html>{{end}}
 
+{{define "skills"}}{{template "head" "Навыки"}}
+<p><a href="/admin/">Админка</a></p>
+<h1>Навыки</h1>
+<p>Отметьте Кейсы и Проекты, где навык применялся: на Главной нажатие на навык подсветит их в панели. Отметки меняют сайт сразу. Навык виден на сайте, когда опубликован на RU, EN и UZ и отмечена хотя бы одна запись, опубликованная на этом языке.</p>
+<form method="post" action="/admin/skills"><input type="hidden" name="csrf" value="{{.CSRF}}"><p><button>Добавить навык</button></p></form>
+{{with .Skills}}<ol>{{range $s := .}}<li id="skill-{{.ID}}">
+<p><a href="/admin/{{.Entry}}/ru">{{or .RU.skill "Без текста"}}</a></p>
+{{if $.Works}}<form method="post" action="/admin/skills/{{.ID}}/works"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<fieldset><legend>Где применялся</legend>
+{{range $.Works}}<label><input type="checkbox" name="work" value="{{.ID}}"{{if $s.UsedIn .ID}} checked{{end}}> {{or .RU.title .Slug}}</label>
+{{end}}</fieldset> <button>Сохранить</button></form>{{else}}<p>Сначала добавьте Кейс или Проект.</p>{{end}}
+</li>
+{{end}}</ol>{{else}}<p>Навыков ещё нет.</p>{{end}}
+</body></html>{{end}}
+
 {{define "review"}}{{template "head" "Проверить"}}
 <p><a href="/admin/">Админка</a></p>
 <h1>Проверить</h1>
@@ -102,7 +117,7 @@ type field struct {
 
 type entryEditor struct {
 	Entry, Title, Lang, LangUpper, CSRF, Error string
-	Experience, Work, OnSite                   bool
+	Experience, Work, Skill, OnSite            bool
 	Status                                     translationStatus
 	Langs                                      []string
 	Fields                                     []field
@@ -122,6 +137,12 @@ type worksList struct {
 	Last        int
 }
 
+type skillsList struct {
+	CSRF   string
+	Skills []skill
+	Works  []work
+}
+
 type reviewQueue struct {
 	CSRF, Error string
 	Items       []review
@@ -139,7 +160,7 @@ var fieldLabels = map[string]string{
 	"linkedin": "LinkedIn или hh, ссылка", "github": "GitHub, ссылка",
 	"role": "Роль", "years": "Годы", "stack": "Стек", "status": "Статус, честно: в работе, заморожен, закрыт…",
 	"summary": "Описание для панели на Главной", "task": "Задача", "actions": "Действия", "result": "Результат",
-	"why": "Зачем сделал", "features": "Что умеет", "design": "Как устроен",
+	"why": "Зачем сделал", "features": "Что умеет", "design": "Как устроен", "skill": "Навык",
 }
 
 // longFields are paragraphs in the editor besides the text… ones.
@@ -149,6 +170,9 @@ var longFields = map[string]bool{"summary": true, "task": true, "actions": true,
 func entryTitle(entry string) string {
 	if id, ok := experienceID(entry); ok {
 		return "Опыт, запись " + strconv.FormatInt(id, 10)
+	}
+	if id, ok := skillID(entry); ok {
+		return "Навык, запись " + strconv.FormatInt(id, 10)
 	}
 	if kind, id, ok := workOf(entry); ok {
 		return map[string]string{"case": "Кейс", "project": "Проект"}[kind] + ", запись " + strconv.FormatInt(id, 10)
@@ -160,7 +184,7 @@ func entryTitle(entry string) string {
 func (r review) Title() string { return entryTitle(r.Entry) }
 
 // editorRoutes serves the Editor: drafts per language, published together or, for Cases and Projects, one by one,
-// and the Experience, Cases and Projects lists.
+// and the Experience, Cases and Projects, and Skills lists.
 func editorRoutes(mux *http.ServeMux, a auth, c content) {
 	page := func(w http.ResponseWriter, r *http.Request, status int, entry, lang, csrf, problem string) {
 		draft, st, err := c.draft(r.Context(), entry, lang)
@@ -170,8 +194,9 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 		}
 		_, isExp := experienceID(entry)
 		_, _, isWork := workOf(entry)
+		_, isSkill := skillID(entry)
 		p := entryEditor{Entry: entry, Title: entryTitle(entry), Lang: lang, LangUpper: strings.ToUpper(lang), CSRF: csrf, Error: problem,
-			Experience: isExp, Work: isWork, OnSite: st == statusOnSite || st == statusEdited, Status: st, Langs: langs}
+			Experience: isExp, Work: isWork, Skill: isSkill, OnSite: st == statusOnSite || st == statusEdited, Status: st, Langs: langs}
 		names, _ := fieldsOf(entry)
 		for _, n := range names {
 			p.Fields = append(p.Fields, field{n, fieldLabels[n], draft[n], strings.HasPrefix(n, "text") || longFields[n]})
@@ -407,6 +432,59 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 		}
 		if !worksError(w, r, csrf, err) {
 			http.Redirect(w, r, back, http.StatusSeeOther)
+		}
+	}))
+
+	mux.HandleFunc("GET /admin/skills", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
+		list, err := c.skills(r.Context())
+		var works []work
+		if err == nil {
+			works, err = c.works(r.Context())
+		}
+		if err != nil {
+			log.Printf("skills: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		render(w, http.StatusOK, "skills", skillsList{CSRF: csrf, Skills: list, Works: works})
+	}))
+	mux.HandleFunc("POST /admin/skills", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
+		entry, err := c.addSkill(r.Context())
+		if err != nil {
+			log.Printf("add skill: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		http.Redirect(w, r, "/admin/"+entry+"/ru", http.StatusSeeOther)
+	}))
+	mux.HandleFunc("POST /admin/skills/{id}/works", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if err := r.ParseForm(); err != nil { // an unread form would look like no links and wipe them
+			http.Error(w, "bad form", http.StatusBadRequest)
+			return
+		}
+		var works []int64
+		for _, v := range r.PostForm["work"] {
+			work, err := strconv.ParseInt(v, 10, 64)
+			if err != nil {
+				http.Error(w, "bad work id", http.StatusBadRequest)
+				return
+			}
+			works = append(works, work)
+		}
+		err = c.setSkillWorks(r.Context(), id, works)
+		switch {
+		case errors.Is(err, errUnknown):
+			http.NotFound(w, r)
+		case err != nil:
+			log.Printf("skill %d: %v", id, err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+		default:
+			http.Redirect(w, r, "/admin/skills#skill-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 		}
 	}))
 
