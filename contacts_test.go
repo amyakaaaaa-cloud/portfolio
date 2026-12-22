@@ -79,7 +79,7 @@ func TestPlashkaShowsInHeroAndContactsOnlyWhenOn(t *testing.T) {
 	if got := postForm(t, base, session, csrf, "/admin/offers", url.Values{"open": {"1"}}); got != http.StatusSeeOther {
 		t.Fatalf("turn the Плашка on = %d, want 303", got)
 	}
-	if _, page := send(t, "GET", base+"/admin/", session, nil); !strings.Contains(page, `name="open" value="1" checked`) {
+	if _, page := send(t, "GET", base+"/admin/", session, nil); !strings.Contains(page, `role="switch" aria-checked="true"`) {
 		t.Error("the admin does not show the Плашка as on")
 	}
 	count(2) // the Hero and the Contacts

@@ -24,7 +24,7 @@ type agentText struct {
 	Fields    []string `json:"fields"`
 	Status    string   `json:"status"`
 	Published fields   `json:"published"` // null: not on the site
-	Draft     fields   `json:"draft"`     // null: no draft
+	Draft     fields   `json:"draft"`     // null: no draft; the text itself if it was taken off the site
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -56,7 +56,7 @@ func agentAPI(a auth, c content) http.Handler {
 			log.Printf("agent read %s %s: %v", entry, lang, err)
 			apiError(w, http.StatusInternalServerError, "internal error")
 		default:
-			if st != statusDraft && st != statusEdited {
+			if st == statusNone || st == statusOnSite { // a withdrawn text goes as the draft: the agent has no other way to read it
 				draft = nil
 			}
 			writeJSON(w, http.StatusOK, agentText{entry, lang, fieldNames(entry), string(st), pub, draft})

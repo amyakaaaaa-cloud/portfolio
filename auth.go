@@ -259,22 +259,6 @@ var adminPages = template.Must(template.New("").Parse(`
 <p><label>Пароль <input type="password" name="password" autocomplete="current-password" required></label></p>
 <p><button>Войти</button></p>
 </form></body></html>{{end}}
-
-{{define "home"}}{{template "head" "Админка"}}
-<h1>Админка</h1>
-<p><a href="/admin/review">Проверить</a></p>
-<p><a href="/admin/hero/ru">Герой</a></p>
-<p><a href="/admin/experience">Опыт и Путь</a></p>
-<p><a href="/admin/works">Кейсы и Проекты</a></p>
-<p><a href="/admin/notes">Заметки</a></p>
-<p><a href="/admin/images">Картинки</a></p>
-<p><a href="/admin/skills">Навыки</a></p>
-<p><a href="/admin/principles/ru">Принципы</a></p>
-<p><a href="/admin/contacts/ru">Контакты</a></p>
-<form method="post" action="/admin/offers"><input type="hidden" name="csrf" value="{{.CSRF}}">
-<p><label><input type="checkbox" name="open" value="1"{{if .Open}} checked{{end}}> Плашка «Открыт к предложениям» в Герое и Контактах</label> <button>Сохранить</button></p></form>
-<form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Выйти</button></form>
-</body></html>{{end}}
 `))
 
 func render(w http.ResponseWriter, status int, name string, data any) {
@@ -290,6 +274,7 @@ func adminHandler(a auth, c content, s images) http.Handler {
 	mux := http.NewServeMux()
 	imageRoutes(mux, a, s)
 	editorRoutes(mux, a, c)
+	dashboardRoutes(mux, a, c)
 	mux.HandleFunc("GET /admin/login", func(w http.ResponseWriter, r *http.Request) {
 		render(w, http.StatusOK, "login", "")
 	})
@@ -309,18 +294,6 @@ func adminHandler(a auth, c content, s images) http.Handler {
 			http.Redirect(w, r, "/admin/", http.StatusSeeOther)
 		}
 	})
-	mux.HandleFunc("GET /admin/{$}", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
-		open, err := c.openToOffers(r.Context())
-		if err != nil {
-			log.Printf("admin home: %v", err)
-			http.Error(w, "internal error", http.StatusInternalServerError)
-			return
-		}
-		render(w, http.StatusOK, "home", struct {
-			CSRF string
-			Open bool
-		}{csrf, open})
-	}))
 	mux.HandleFunc("POST /admin/logout", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
 		c, _ := r.Cookie(sessionCookie) // owner already checked it is there
 		if err := a.logout(r.Context(), c.Value); err != nil {

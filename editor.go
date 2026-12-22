@@ -14,7 +14,7 @@ var _ = template.Must(adminPages.Parse(`
 {{define "entry"}}{{template "head" (print .Title " — " .LangUpper)}}
 <p><a href="/admin/">Админка</a>{{if .Experience}} · <a href="/admin/experience">Опыт</a>{{end}}{{if .Work}} · <a href="/admin/works">Кейсы и Проекты</a>{{end}}{{if .Note}} · <a href="/admin/notes">Заметки</a>{{end}}{{if .Skill}} · <a href="/admin/skills">Навыки</a>{{end}}{{if .Pictures}} · <a href="/admin/images">Картинки</a>{{end}}</p>
 <h1>{{.Title}} — {{.LangUpper}}</h1>
-<nav>{{range .Langs}} <a href="/admin/{{$.Entry}}/{{.}}"{{if eq . $.Lang}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
+<nav>{{range .Statuses}} <a href="/admin/{{.Entry}}/{{.Lang}}"{{if eq .Lang $.Lang}} aria-current="page"{{end}}>{{.LangUpper}}: {{.Status.Short}}</a>{{end}}</nav>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
 <p>{{.Status}} <a href="/admin/{{.Entry}}/{{.Lang}}/preview">Предпросмотр</a></p>
 {{if .RU}}<section aria-label="Текст RU"><h2>RU, последний текст</h2>
@@ -40,6 +40,8 @@ var _ = template.Must(adminPages.Parse(`
 {{end}}</ol></section>{{end}}
 </body></html>{{end}}
 
+{{define "statuses"}}<p>{{range .}}<a href="/admin/{{.Entry}}/{{.Lang}}">{{.LangUpper}}: {{.Status.Short}}</a> {{end}}</p>{{end}}
+
 {{define "experience"}}{{template "head" "Опыт"}}
 <p><a href="/admin/">Админка</a></p>
 <h1>Опыт</h1>
@@ -47,6 +49,7 @@ var _ = template.Must(adminPages.Parse(`
 <form method="post" action="/admin/experience"><input type="hidden" name="csrf" value="{{.CSRF}}"><p><button>Добавить запись</button></p></form>
 {{with .Records}}<ol>{{range $i, $e := .}}<li id="exp-{{.ID}}">
 <p><a href="/admin/{{.Entry}}/ru">{{or .RU.title "Без текста"}}</a> {{.RU.when}}{{if .InPath}}, в Пути{{end}}</p>
+{{template "statuses" $.Statuses.Of .Entry}}
 <form method="post" action="/admin/experience/{{.ID}}/path"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label><input type="checkbox" name="in_path" value="1"{{if .InPath}} checked{{end}}> Показывать в Пути</label> <button>Сохранить</button></form>
 <form method="post" action="/admin/experience/{{.ID}}/up"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button aria-label="Выше"{{if eq $i 0}} disabled{{end}}>↑</button></form>
@@ -65,6 +68,7 @@ var _ = template.Must(adminPages.Parse(`
 <label>Адрес латиницей <input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="service-intelligence"></label> <button>Добавить</button></p></form>
 {{with .Works}}<ol>{{range $i, $w := .}}<li id="work-{{.ID}}">
 <p>{{if eq .Kind "case"}}Кейс{{else}}Проект{{end}}: <a href="/admin/{{.Entry}}/ru">{{or .RU.title "Без текста"}}</a> — /{{.Kind}}s/{{.Slug}}</p>
+{{template "statuses" $.Statuses.Of .Entry}}
 <form method="post" action="/admin/works/{{.ID}}/slug"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>Адрес <input name="slug" value="{{.Slug}}" required pattern="[a-z0-9]+(-[a-z0-9]+)*"></label> <button>Сменить адрес</button></form>
 <form method="post" action="/admin/works/{{.ID}}/up"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button aria-label="Выше"{{if eq $i 0}} disabled{{end}}>↑</button></form>
@@ -82,6 +86,7 @@ var _ = template.Must(adminPages.Parse(`
 <form method="post" action="/admin/skills"><input type="hidden" name="csrf" value="{{.CSRF}}"><p><button>Добавить навык</button></p></form>
 {{with .Skills}}<ol>{{range $s := .}}<li id="skill-{{.ID}}">
 <p><a href="/admin/{{.Entry}}/ru">{{or .RU.skill "Без текста"}}</a></p>
+{{template "statuses" $.Statuses.Of .Entry}}
 {{if $.Works}}<form method="post" action="/admin/skills/{{.ID}}/works"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <fieldset><legend>Где применялся</legend>
 {{range $.Works}}<label><input type="checkbox" name="work" value="{{.ID}}"{{if $s.UsedIn .ID}} checked{{end}}> {{or .RU.title .Slug}}</label>
@@ -94,7 +99,7 @@ var _ = template.Must(adminPages.Parse(`
 <p><a href="/admin/">Админка</a></p>
 <h1>Проверить</h1>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
-{{range $r := .Items}}<section aria-label="{{.Title}} — {{.LangUpper}}">
+{{range $r := .Items}}<section id="{{.Entry}}-{{.Lang}}" aria-label="{{.Title}} — {{.LangUpper}}">
 <h2>{{.Title}} — {{.LangUpper}}</h2>
 <div><h3>Сейчас на сайте{{if .Source}}: перевода нет, исходный RU{{end}}</h3>
 {{if .Now}}{{range .Names}}<p>{{index $r.Now .}}</p>{{end}}{{else}}<p>Ещё не на сайте.</p>{{end}}</div>
@@ -129,28 +134,31 @@ type entryEditor struct {
 	Alone                                      bool // each language publishes by itself
 	Pictures                                   bool // some field takes an uploaded picture
 	Status                                     translationStatus
-	Langs                                      []string
+	Statuses                                   []langStatus // of every language
 	Fields                                     []field
 	RU                                         fields
 	History                                    []version
 }
 
 type experienceList struct {
-	CSRF    string
-	Records []experienceRecord
-	Last    int
+	CSRF     string
+	Records  []experienceRecord
+	Last     int
+	Statuses statuses
 }
 
 type worksList struct {
 	CSRF, Error string
 	Works       []work
 	Last        int
+	Statuses    statuses
 }
 
 type skillsList struct {
-	CSRF   string
-	Skills []skill
-	Works  []work
+	CSRF     string
+	Skills   []skill
+	Works    []work
+	Statuses statuses
 }
 
 type reviewQueue struct {
@@ -209,7 +217,7 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 		kind, _, alone := pageOf(entry)
 		_, isSkill := skillID(entry)
 		p := entryEditor{Entry: entry, Title: entryTitle(entry), Lang: lang, LangUpper: strings.ToUpper(lang), CSRF: csrf, Error: problem,
-			Experience: isExp, Work: alone && kind != "note", Note: kind == "note", Alone: alone, Pictures: slices.Contains(fieldNames(entry), "og"), Skill: isSkill, OnSite: st == statusOnSite || st == statusEdited, Status: st, Langs: langs}
+			Experience: isExp, Work: alone && kind != "note", Note: kind == "note", Alone: alone, Pictures: slices.Contains(fieldNames(entry), "og"), Skill: isSkill, OnSite: st.OnSite(), Status: st}
 		names, _ := fieldsOf(entry)
 		for _, n := range names {
 			p.Fields = append(p.Fields, field{n, fieldLabels[n], draft[n], strings.HasPrefix(n, "text") || longFields[n]})
@@ -218,6 +226,11 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			if p.RU, _, err = c.draft(r.Context(), entry, "ru"); len(p.RU) == 0 {
 				p.RU = nil
 			}
+		}
+		if err == nil {
+			var all statuses
+			all, err = c.statuses(r.Context())
+			p.Statuses = all.Of(entry)
 		}
 		if err == nil {
 			p.History, err = c.history(r.Context(), entry, lang)
@@ -343,12 +356,16 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 
 	mux.HandleFunc("GET /admin/experience", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
 		list, err := c.experience(r.Context())
+		var st statuses
+		if err == nil {
+			st, err = c.statuses(r.Context())
+		}
 		if err != nil {
 			log.Printf("experience: %v", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		render(w, http.StatusOK, "experience", experienceList{CSRF: csrf, Records: list, Last: len(list) - 1})
+		render(w, http.StatusOK, "experience", experienceList{CSRF: csrf, Records: list, Last: len(list) - 1, Statuses: st})
 	}))
 	mux.HandleFunc("POST /admin/experience", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
 		id, err := c.addExperience(r.Context())
@@ -389,12 +406,16 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 
 	worksPage := func(w http.ResponseWriter, r *http.Request, status int, csrf, problem string) {
 		list, err := c.works(r.Context())
+		var st statuses
+		if err == nil {
+			st, err = c.statuses(r.Context())
+		}
 		if err != nil {
 			log.Printf("works: %v", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		render(w, status, "works", worksList{CSRF: csrf, Error: problem, Works: list, Last: len(list) - 1})
+		render(w, status, "works", worksList{CSRF: csrf, Error: problem, Works: list, Last: len(list) - 1, Statuses: st})
 	}
 	// worksError answers a failed change of the list; false if there was none.
 	worksError := func(w http.ResponseWriter, r *http.Request, csrf string, err error) bool {
@@ -460,12 +481,16 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 		if err == nil {
 			works, err = c.works(r.Context())
 		}
+		var st statuses
+		if err == nil {
+			st, err = c.statuses(r.Context())
+		}
 		if err != nil {
 			log.Printf("skills: %v", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		render(w, http.StatusOK, "skills", skillsList{CSRF: csrf, Skills: list, Works: works})
+		render(w, http.StatusOK, "skills", skillsList{CSRF: csrf, Skills: list, Works: works, Statuses: st})
 	}))
 	mux.HandleFunc("POST /admin/skills", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
 		entry, err := c.addSkill(r.Context())

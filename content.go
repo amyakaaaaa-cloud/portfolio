@@ -1,9 +1,11 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strconv"
@@ -144,11 +146,37 @@ func normalize(lang, name, s string) string {
 type translationStatus string
 
 const (
-	statusNone   translationStatus = "Ещё нет текста."
-	statusDraft  translationStatus = "Черновик, ещё не на сайте."
-	statusOnSite translationStatus = "На сайте."
-	statusEdited translationStatus = "На сайте, есть неопубликованная правка."
+	statusNone      translationStatus = "Ещё нет текста."
+	statusDraft     translationStatus = "Черновик, ещё не на сайте."
+	statusOnSite    translationStatus = "На сайте."
+	statusEdited    translationStatus = "На сайте, есть неопубликованная правка."
+	statusWithdrawn translationStatus = "Снято с сайта, текст сохранён."
 )
+
+// Short is the status in the lists.
+func (s translationStatus) Short() string {
+	return map[translationStatus]string{statusNone: "нет", statusDraft: "черновик", statusOnSite: "на сайте",
+		statusEdited: "есть правка", statusWithdrawn: "снят"}[s]
+}
+
+// OnSite says visitors see some text of the Translation.
+func (s translationStatus) OnSite() bool { return s == statusOnSite || s == statusEdited }
+
+// statusOf derives the status from the ids of the newest version, the one on the site and the one last taken off it, 0 for none.
+func statusOf(newest, published, withdrawn int64) translationStatus {
+	switch {
+	case newest == 0:
+		return statusNone
+	case newest == published:
+		return statusOnSite
+	case published != 0:
+		return statusEdited
+	case newest == withdrawn:
+		return statusWithdrawn
+	default:
+		return statusDraft
+	}
+}
 
 // role is who calls the Content module. The zero role, a visitor, can only read.
 type role int
@@ -237,23 +265,71 @@ func (c content) draft(ctx context.Context, entry, lang string) (fields, transla
 		return nil, "", errUnknown
 	}
 	f := fields{}
-	var onSite, isPublished bool
+	var newest, published, withdrawn int64
 	err := c.pool.QueryRow(ctx, `
-		SELECT v.fields, t.published_version IS NOT NULL, t.published_version IS NOT DISTINCT FROM v.id
+		SELECT v.fields, v.id, coalesce(t.published_version, 0), coalesce(t.withdrawn_version, 0)
 		FROM versions v JOIN translations t USING (entry, lang)
-		WHERE v.entry = $1 AND v.lang = $2 ORDER BY v.id DESC LIMIT 1`, entry, lang).Scan(&f, &onSite, &isPublished)
-	switch {
-	case errors.Is(err, pgx.ErrNoRows):
-		return f, statusNone, nil
-	case err != nil:
+		WHERE v.entry = $1 AND v.lang = $2 ORDER BY v.id DESC LIMIT 1`, entry, lang).Scan(&f, &newest, &published, &withdrawn)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, "", err
-	case isPublished:
-		return f, statusOnSite, nil
-	case onSite:
-		return f, statusEdited, nil
-	default:
-		return f, statusDraft, nil
 	}
+	return f, statusOf(newest, published, withdrawn), nil
+}
+
+// statuses holds the status of every Translation that was ever saved, by entry and language.
+type statuses map[string]map[string]translationStatus
+
+// langStatus is the status of one Translation in a list.
+type langStatus struct {
+	Entry, Lang string
+	Status      translationStatus
+}
+
+// LangUpper names the language as the admin shows it.
+func (l langStatus) LangUpper() string { return strings.ToUpper(l.Lang) }
+
+// Of lists the entry's status in every language.
+func (s statuses) Of(entry string) []langStatus {
+	var list []langStatus
+	for _, lang := range langs {
+		list = append(list, langStatus{entry, lang, cmp.Or(s[entry][lang], statusNone)})
+	}
+	return list
+}
+
+// statuses reads the status of every Translation.
+func (c content) statuses(ctx context.Context) (statuses, error) {
+	rows, err := c.pool.Query(ctx, `
+		SELECT t.entry, t.lang, coalesce(max(v.id), 0), coalesce(t.published_version, 0), coalesce(t.withdrawn_version, 0)
+		FROM translations t LEFT JOIN versions v USING (entry, lang) GROUP BY t.entry, t.lang`)
+	if err != nil {
+		return nil, err
+	}
+	all := statuses{}
+	var entry, lang string
+	var newest, published, withdrawn int64
+	_, err = pgx.ForEachRow(rows, []any{&entry, &lang, &newest, &published, &withdrawn}, func() error {
+		if all[entry] == nil {
+			all[entry] = map[string]translationStatus{}
+		}
+		all[entry][lang] = statusOf(newest, published, withdrawn)
+		return nil
+	})
+	return all, err
+}
+
+// entries lists every entry the owner has, with texts or without.
+func (c content) entries(ctx context.Context) ([]string, error) {
+	rows, err := c.pool.Query(ctx, `
+		SELECT 'exp-' || id FROM experience
+		UNION ALL SELECT kind || '-' || id FROM works
+		UNION ALL SELECT 'skill-' || id FROM skills
+		UNION ALL SELECT 'note-' || id FROM notes`)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	return slices.AppendSeq(list, maps.Keys(entryFields)), err
 }
 
 // publish puts the newest version on the site, only if it is filled in: of lang alone for a Case, Project or Note,
@@ -341,17 +417,18 @@ var (
 	errPublishAllFirst = errors.New("publish every language together first")
 )
 
-// lockDraft locks the Translation against new drafts and returns its newest and published version ids, 0 for none.
-func lockDraft(ctx context.Context, tx pgx.Tx, entry, lang string) (newest, published int64, err error) {
-	err = tx.QueryRow(ctx, `SELECT coalesce(published_version, 0) FROM translations WHERE entry = $1 AND lang = $2 FOR UPDATE`,
-		entry, lang).Scan(&published)
+// lockDraft locks the Translation against new drafts and returns the ids of its newest version and of the one below the draft:
+// on the site or, if none is, taken off it; 0 for none.
+func lockDraft(ctx context.Context, tx pgx.Tx, entry, lang string) (newest, base int64, err error) {
+	err = tx.QueryRow(ctx, `SELECT coalesce(published_version, withdrawn_version, 0) FROM translations WHERE entry = $1 AND lang = $2 FOR UPDATE`,
+		entry, lang).Scan(&base)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, 0, errStale
 	}
 	if err == nil {
 		err = tx.QueryRow(ctx, `SELECT coalesce(max(id), 0) FROM versions WHERE entry = $1 AND lang = $2`, entry, lang).Scan(&newest)
 	}
-	return newest, published, err
+	return newest, base, err
 }
 
 // publishDraft puts the reviewed draft of one Translation on the site, if it is still the newest version.
@@ -363,11 +440,11 @@ func (c content) publishDraft(ctx context.Context, entry, lang string, id int64)
 		return errUnknown
 	}
 	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
-		newest, published, err := lockDraft(ctx, tx, entry, lang)
+		newest, base, err := lockDraft(ctx, tx, entry, lang)
 		if err != nil {
 			return err
 		}
-		if newest != id || published == id {
+		if newest != id || base == id {
 			return errStale
 		}
 		f := fields{}
@@ -394,7 +471,7 @@ func (c content) publishDraft(ctx context.Context, entry, lang string, id int64)
 	})
 }
 
-// reject removes the reviewed draft, every version saved after the published one; the site does not change.
+// reject removes the reviewed draft, every version saved after the published or withdrawn one; the site does not change.
 func (c content) reject(ctx context.Context, entry, lang string, id int64) error {
 	if err := c.ownerOnly(); err != nil {
 		return err
@@ -403,14 +480,14 @@ func (c content) reject(ctx context.Context, entry, lang string, id int64) error
 		return errUnknown
 	}
 	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
-		newest, published, err := lockDraft(ctx, tx, entry, lang)
+		newest, base, err := lockDraft(ctx, tx, entry, lang)
 		if err != nil {
 			return err
 		}
-		if newest != id || published == id {
+		if newest != id || base == id {
 			return errStale
 		}
-		_, err = tx.Exec(ctx, `DELETE FROM versions WHERE entry = $1 AND lang = $2 AND id > $3 AND id <= $4`, entry, lang, published, id)
+		_, err = tx.Exec(ctx, `DELETE FROM versions WHERE entry = $1 AND lang = $2 AND id > $3 AND id <= $4`, entry, lang, base, id)
 		return err
 	})
 }
@@ -459,6 +536,7 @@ func (c content) restore(ctx context.Context, entry, lang string, id int64) erro
 type review struct {
 	Entry, Lang string
 	Version     int64
+	Saved       time.Time
 	Next, Now   fields // Now: the text on the site, or the source RU for a new Translation
 	Source      bool   // Now is the source RU, not this Translation
 }
@@ -466,21 +544,21 @@ type review struct {
 // LangUpper names the language as the admin shows it.
 func (r review) LangUpper() string { return strings.ToUpper(r.Lang) }
 
-// queue lists every Translation whose newest version is not on the site.
+// queue lists every draft: the newest version of a Translation, neither on the site nor taken off it.
 func (c content) queue(ctx context.Context) ([]review, error) {
 	rows, err := c.pool.Query(ctx, `
-		SELECT entry, lang, id, fields, now_fields FROM (
-			SELECT DISTINCT ON (v.entry, v.lang) v.entry, v.lang, v.id, v.fields, t.published_version, p.fields AS now_fields
+		SELECT entry, lang, id, created_at, fields, now_fields FROM (
+			SELECT DISTINCT ON (v.entry, v.lang) v.entry, v.lang, v.id, v.created_at, v.fields, coalesce(t.published_version, t.withdrawn_version) AS base, p.fields AS now_fields
 			FROM versions v JOIN translations t USING (entry, lang) LEFT JOIN versions p ON p.id = t.published_version
 			ORDER BY v.entry, v.lang, v.id DESC) d
-		WHERE id IS DISTINCT FROM published_version
+		WHERE id IS DISTINCT FROM base
 		ORDER BY entry, array_position(ARRAY['ru', 'en', 'uz'], lang)`)
 	if err != nil {
 		return nil, err
 	}
 	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (review, error) {
 		var r review
-		err := row.Scan(&r.Entry, &r.Lang, &r.Version, &r.Next, &r.Now)
+		err := row.Scan(&r.Entry, &r.Lang, &r.Version, &r.Saved, &r.Next, &r.Now)
 		return r, err
 	})
 	for i := range items {
@@ -742,7 +820,9 @@ func (c content) unpublish(ctx context.Context, entry, lang string) error {
 	if _, _, ok := pageOf(entry); !ok || !known(entry, lang) {
 		return errUnknown
 	}
-	_, err := c.pool.Exec(ctx, `UPDATE translations SET published_version = NULL WHERE entry = $1 AND lang = $2`, entry, lang)
+	_, err := c.pool.Exec(ctx, `
+		UPDATE translations SET withdrawn_version = published_version, published_version = NULL
+		WHERE entry = $1 AND lang = $2 AND published_version IS NOT NULL`, entry, lang)
 	return err
 }
 
@@ -767,7 +847,7 @@ func (c content) deleteWork(ctx context.Context, id int64) error {
 // deleteTexts removes every Translation and version of the entry.
 func deleteTexts(ctx context.Context, tx pgx.Tx, entry string) error {
 	for _, q := range []string{
-		`UPDATE translations SET published_version = NULL WHERE entry = $1`,
+		`UPDATE translations SET published_version = NULL, withdrawn_version = NULL WHERE entry = $1`,
 		`DELETE FROM versions WHERE entry = $1`,
 		`DELETE FROM translations WHERE entry = $1`,
 	} {
