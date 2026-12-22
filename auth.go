@@ -255,7 +255,10 @@ var adminPages = template.Must(template.New("").Parse(`
 <p><a href="/admin/hero/ru">Герой</a></p>
 <p><a href="/admin/experience">Опыт и Путь</a></p>
 <p><a href="/admin/principles/ru">Принципы</a></p>
-<form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.}}"><button>Выйти</button></form>
+<p><a href="/admin/contacts/ru">Контакты</a></p>
+<form method="post" action="/admin/offers"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<p><label><input type="checkbox" name="open" value="1"{{if .Open}} checked{{end}}> Плашка «Открыт к предложениям» в Герое и Контактах</label> <button>Сохранить</button></p></form>
+<form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>Выйти</button></form>
 </body></html>{{end}}
 `))
 
@@ -291,7 +294,16 @@ func adminHandler(a auth, c content) http.Handler {
 		}
 	})
 	mux.HandleFunc("GET /admin/{$}", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
-		render(w, http.StatusOK, "home", csrf)
+		open, err := c.openToOffers(r.Context())
+		if err != nil {
+			log.Printf("admin home: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		render(w, http.StatusOK, "home", struct {
+			CSRF string
+			Open bool
+		}{csrf, open})
 	}))
 	mux.HandleFunc("POST /admin/logout", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
 		c, _ := r.Cookie(sessionCookie) // owner already checked it is there
