@@ -53,7 +53,7 @@ func api(t *testing.T, method, target, key string, body any) (*http.Response, st
 }
 
 func heroFields(h hero) map[string]string {
-	return map[string]string{"name": h.name, "title": h.title, "subtitle": h.subtitle, "og": ""}
+	return map[string]string{"name": h.name, "title": h.title, "subtitle": h.subtitle, "og": "", "seo_title": "", "seo_description": ""}
 }
 
 func TestAgentAPINeedsTheKey(t *testing.T) {
@@ -173,7 +173,7 @@ func TestAgentMustSendEveryField(t *testing.T) {
 func TestAgentCommandTranslatesWithDeepSeek(t *testing.T) {
 	base, key := agentApp(t)
 	session, _ := publishedHero(t, base)
-	translated := map[string]string{"name": "Amir Yusupov", "title": "Yangi sarlavha", "subtitle": "Taʼlim va maʼlumot", "og": ""}
+	translated := map[string]string{"name": "Amir Yusupov", "title": "Yangi sarlavha", "subtitle": "Taʼlim va maʼlumot", "og": "", "seo_title": "", "seo_description": ""}
 
 	var asked map[string]any
 	deepseek := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

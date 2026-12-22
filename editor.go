@@ -172,11 +172,12 @@ var fieldLabels = map[string]string{
 	"summary": "Описание для панели на Главной", "task": "Задача", "actions": "Действия", "result": "Результат",
 	"why": "Зачем сделал", "features": "Что умеет", "design": "Как устроен", "skill": "Навык",
 	"body": "Текст, Markdown; картинка: ![описание](адрес)", "images": "Картинки, можно без них: ![описание](адрес), каждая с новой строки",
-	"og": "Своя OG-картинка для соцсетей, лучше 1200×630: код со страницы «Картинки»; пусто — сайт нарисует из заголовка",
+	"og":        "Своя OG-картинка для соцсетей, лучше 1200×630: код со страницы «Картинки»; пусто — сайт нарисует из заголовка",
+	"seo_title": "Заголовок для поиска целиком; пусто — сайт соберёт сам", "seo_description": "Описание для поиска, до 160 знаков, без телефона; пусто — сайт возьмёт из текста",
 }
 
 // longFields are paragraphs in the editor besides the text… ones.
-var longFields = map[string]bool{"summary": true, "task": true, "actions": true, "result": true, "why": true, "features": true, "design": true, "body": true, "images": true}
+var longFields = map[string]bool{"summary": true, "task": true, "actions": true, "result": true, "why": true, "features": true, "design": true, "body": true, "images": true, "seo_description": true}
 
 // entryTitle names any entry in the admin.
 func entryTitle(entry string) string {

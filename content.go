@@ -21,7 +21,7 @@ type fields map[string]string
 
 // entryFields lists each entry's fields; every one but optionalFields must be filled to publish.
 var entryFields = map[string][]string{
-	"hero":       {"name", "title", "subtitle", "og"},
+	"hero":       {"name", "title", "subtitle", "og", "seo_title", "seo_description"},
 	"principles": {"title1", "text1", "title2", "text2", "title3", "text3"},
 	// shortcut: the links repeat in every language, as publishing needs all fields; move them to a language-free record if that annoys the owner.
 	"contacts": {"text", "telegram", "email", "phone", "linkedin", "github"},
@@ -36,13 +36,13 @@ var skillFields = []string{"skill"}
 // pageFields are the fields of a Case ("case-<id>"), a Project ("project-<id>") and a Note ("note-<id>"), by kind:
 // the records with a page of their own.
 var pageFields = map[string][]string{
-	"case":    {"title", "role", "years", "stack", "status", "summary", "task", "actions", "result", "images", "og"},
-	"project": {"title", "role", "years", "stack", "status", "summary", "why", "features", "design", "images", "og"},
-	"note":    {"title", "body", "og"},
+	"case":    {"title", "role", "years", "stack", "status", "summary", "task", "actions", "result", "images", "og", "seo_title", "seo_description"},
+	"project": {"title", "role", "years", "stack", "status", "summary", "why", "features", "design", "images", "og", "seo_title", "seo_description"},
+	"note":    {"title", "body", "og", "seo_title", "seo_description"},
 }
 
-// optionalFields may stay empty: a Case or Project without pictures, a page with the automatic OG picture.
-var optionalFields = map[string]bool{"images": true, "og": true}
+// optionalFields may stay empty: a Case or Project without pictures, a page with the automatic OG picture, search title and description.
+var optionalFields = map[string]bool{"images": true, "og": true, "seo_title": true, "seo_description": true}
 
 // markdownFields are written in Markdown; the rest is plain text.
 var markdownFields = map[string]bool{"body": true, "images": true}
@@ -298,12 +298,28 @@ func (c content) publish(ctx context.Context, entry, lang string) error {
 			return incompleteError{missing}
 		}
 		for lang, id := range latest {
-			if _, err := tx.Exec(ctx, `UPDATE translations SET published_version = $3 WHERE entry = $1 AND lang = $2`, entry, lang, id); err != nil {
+			if err := putOnSite(ctx, tx, entry, lang, id); err != nil {
 				return fmt.Errorf("publish %s %s: %w", entry, lang, err)
 			}
 		}
 		return nil
 	})
+}
+
+// putOnSite points the Translation at the version; the page changed now, unless it already shows the same text.
+func putOnSite(ctx context.Context, tx pgx.Tx, entry, lang string, id int64) error {
+	_, err := tx.Exec(ctx, `
+		UPDATE translations SET published_version = $3,
+			changed_at = CASE WHEN (SELECT fields FROM versions WHERE id = published_version) = (SELECT fields FROM versions WHERE id = $3)
+				THEN changed_at ELSE $4 END
+		WHERE entry = $1 AND lang = $2`, entry, lang, id, now())
+	return err
+}
+
+// touch says the pages of the entry changed now without a new text: another address, date or tags.
+func touch(ctx context.Context, tx pgx.Tx, entry string) error {
+	_, err := tx.Exec(ctx, `UPDATE translations SET changed_at = $2 WHERE entry = $1 AND published_version IS NOT NULL`, entry, now())
+	return err
 }
 
 // published returns the Translation as it is on the site, or nil if it is not published.
@@ -374,8 +390,7 @@ func (c content) publishDraft(ctx context.Context, entry, lang string, id int64)
 				return errPublishAllFirst
 			}
 		}
-		_, err = tx.Exec(ctx, `UPDATE translations SET published_version = $3 WHERE entry = $1 AND lang = $2`, entry, lang, id)
-		return err
+		return putOnSite(ctx, tx, entry, lang, id)
 	})
 }
 
@@ -695,6 +710,9 @@ func (c content) setSlug(ctx context.Context, id int64, slug string) error {
 		}
 		if !onSite {
 			return nil
+		}
+		if err := touch(ctx, tx, work{ID: id, Kind: kind}.Entry()); err != nil {
+			return err
 		}
 		_, err = tx.Exec(ctx, `
 			INSERT INTO work_redirects (kind, slug, work_id) VALUES ($1, $2, $3)
