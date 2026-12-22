@@ -30,6 +30,9 @@ var entryFields = map[string][]string{
 // experienceFields are the fields of one Experience record, entry "exp-<id>".
 var experienceFields = []string{"when", "title", "text"}
 
+// skillFields are the fields of a Skill, entry "skill-<id>".
+var skillFields = []string{"skill"}
+
 // workFields are the fields of a Case ("case-<id>") and of a Project ("project-<id>"), by kind.
 var workFields = map[string][]string{
 	"case":    {"title", "role", "years", "stack", "status", "summary", "task", "actions", "result"},
@@ -46,6 +49,9 @@ func numberedID(entry, prefix string) (int64, bool) {
 // experienceID returns the record id of an Experience entry "exp-<id>".
 func experienceID(entry string) (int64, bool) { return numberedID(entry, "exp") }
 
+// skillID returns the record id of a Skill entry "skill-<id>".
+func skillID(entry string) (int64, bool) { return numberedID(entry, "skill") }
+
 // workOf returns the kind and record id of a Case or Project entry. Each of its Translations publishes alone.
 func workOf(entry string) (kind string, id int64, ok bool) {
 	for kind := range workFields {
@@ -60,6 +66,9 @@ func workOf(entry string) (kind string, id int64, ok bool) {
 func fieldsOf(entry string) ([]string, bool) {
 	if _, ok := experienceID(entry); ok {
 		return experienceFields, true
+	}
+	if _, ok := skillID(entry); ok {
+		return skillFields, true
 	}
 	if kind, _, ok := workOf(entry); ok {
 		return workFields[kind], true
@@ -144,9 +153,13 @@ func (c content) saveDraft(ctx context.Context, entry, lang string, in fields) e
 		f[name] = normalize(lang, in[name])
 	}
 	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
-		if id, ok := experienceID(entry); ok {
+		for prefix, table := range map[string]string{"exp": "experience", "skill": "skills"} {
+			id, ok := numberedID(entry, prefix)
+			if !ok {
+				continue
+			}
 			var exists bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM experience WHERE id = $1)`, id).Scan(&exists); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM `+table+` WHERE id = $1)`, id).Scan(&exists); err != nil {
 				return err
 			}
 			if !exists {
@@ -720,6 +733,7 @@ func (c content) findWork(ctx context.Context, kind, slug string) (entry, curren
 
 // workCard is one published record in the Home panel.
 type workCard struct {
+	ID         int64
 	Kind, Slug string
 	Text       fields
 }
@@ -727,7 +741,7 @@ type workCard struct {
 // publishedWorks lists the records published in lang, in the owner's order.
 func (c content) publishedWorks(ctx context.Context, lang string) ([]workCard, error) {
 	rows, err := c.pool.Query(ctx, `
-		SELECT w.kind, w.slug, v.fields FROM works w
+		SELECT w.id, w.kind, w.slug, v.fields FROM works w
 		JOIN translations t ON t.entry = w.kind || '-' || w.id AND t.lang = $1
 		JOIN versions v ON v.id = t.published_version
 		ORDER BY w.position`, lang)
@@ -735,4 +749,60 @@ func (c content) publishedWorks(ctx context.Context, lang string) ([]workCard, e
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[workCard])
+}
+
+// skill is one Skill with the Cases and Projects where it was used.
+type skill struct {
+	ID    int64
+	RU    fields  // the newest RU text, empty if none
+	Works []int64 // ids of the records
+}
+
+// Entry names the Skill's Translations.
+func (s skill) Entry() string { return "skill-" + strconv.FormatInt(s.ID, 10) }
+
+// UsedIn says whether the Skill is tied to the record.
+func (s skill) UsedIn(work int64) bool { return slices.Contains(s.Works, work) }
+
+// addSkill adds an empty Skill at the end of the list and returns its entry.
+func (c content) addSkill(ctx context.Context) (string, error) {
+	if err := c.ownerOnly(); err != nil {
+		return "", err
+	}
+	var s skill
+	err := c.pool.QueryRow(ctx, `INSERT INTO skills DEFAULT VALUES RETURNING id`).Scan(&s.ID)
+	return s.Entry(), err
+}
+
+// setSkillWorks ties the Skill to exactly these Cases and Projects; one deleted meanwhile is skipped.
+func (c content) setSkillWorks(ctx context.Context, id int64, works []int64) error {
+	if err := c.ownerOnly(); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT 1 FROM skills WHERE id = $1 FOR UPDATE`, id).Scan(new(int))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errUnknown
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM skill_works WHERE skill_id = $1`, id); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO skill_works (skill_id, work_id) SELECT $1, id FROM works WHERE id = ANY($2) FOR KEY SHARE`, id, works)
+		return err
+	})
+}
+
+// skills lists every Skill in order with its newest RU text and its Cases and Projects.
+func (c content) skills(ctx context.Context) ([]skill, error) {
+	rows, err := c.pool.Query(ctx, `
+		SELECT s.id, coalesce((SELECT fields FROM versions WHERE entry = 'skill-' || s.id AND lang = 'ru' ORDER BY id DESC LIMIT 1), '{}'),
+			ARRAY(SELECT work_id FROM skill_works WHERE skill_id = s.id)
+		FROM skills s ORDER BY s.id`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[skill])
 }

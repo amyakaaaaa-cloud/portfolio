@@ -73,6 +73,12 @@ main>section.contacts{padding:14vh 5vw;background:var(--accent);color:var(--bg)}
 .works{list-style:none;padding:0}
 .works li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:8px 32px;padding:24px 0;border-top:1px solid var(--rule)}
 @media (max-width:700px){.works li{grid-template-columns:1fr}}
+.skills{display:flex;flex-wrap:wrap;gap:8px}
+.skills button{font:inherit;color:inherit;background:none;border:1px solid var(--rule);padding:6px 14px;cursor:pointer}
+.skills button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.works li{transition:opacity .3s}
+.works.pick li:not(.lit){opacity:.4}
+.works .lit{border-top-color:var(--accent)}.works .lit h3{color:var(--accent)}
 .mark,.off,dt{color:var(--muted)}
 .work{max-width:72ch}.work p{white-space:pre-line}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}dd{margin:0}
@@ -107,7 +113,7 @@ const t=dark()?"light":"dark";d.dataset.theme=t;b.setAttribute("aria-pressed",t=
 {{define "home"}}{{template "top" .}}
 <header><nav class="menu" aria-label="{{.Labels.Menu}}">
 {{- if .Path}}<a href="#path">{{.Labels.Path}}</a>{{end -}}
-{{- if .Works}}<a href="#works">{{.Labels.Works}}</a>{{end -}}
+{{- if or .Works .Skills}}<a href="#works">{{.Labels.Works}}</a>{{end -}}
 {{- if .Principles}}<a href="#principles">{{.Labels.Principles}}</a>{{end -}}
 {{- if .Contacts}}<a href="#contacts">{{.Labels.Contacts}}</a>{{end -}}
 </nav>{{template "switch" .}}
@@ -124,10 +130,19 @@ const t=dark()?"light":"dark";d.dataset.theme=t;b.setAttribute("aria-pressed",t=
 {{with .Path}}<section class="path" id="path"><h2>{{$.Labels.Path}}</h2><ol class="track">
 {{range .}}<li><b>{{.when}}</b><h3>{{.title}}</h3><p>{{.text}}</p></li>
 {{end}}</ol></section>{{end}}
-{{with .Works}}<section id="works"><h2>{{$.Labels.Works}}</h2><ol class="works">
-{{range .}}<li><div><h3>{{.Text.title}}</h3><p class="mark">{{if eq .Kind "case"}}{{$.Labels.ForWork}}{{else}}{{$.Labels.Personal}}{{end}}</p></div>
+{{if or .Works .Skills}}<section id="works"><h2>{{.Labels.Works}}</h2>
+{{with .Skills}}<p id="skills-hint">{{$.Labels.Skills}}</p>
+<div class="skills" role="group" aria-labelledby="skills-hint">{{range .}}<button type="button" aria-pressed="false" data-works="{{range .Works}}{{.}} {{end}}">{{.Name}}</button>
+{{end}}</div><p id="used-in" role="status" data-label="{{$.Labels.UsedIn}}"></p>{{end}}
+<ol class="works">
+{{range .Works}}<li id="work-{{.ID}}"><div><h3>{{.Text.title}}</h3><p class="mark">{{if eq .Kind "case"}}{{$.Labels.ForWork}}{{else}}{{$.Labels.Personal}}{{end}}</p></div>
 <div><p>{{.Text.summary}}</p>{{template "facts" (card $.Labels .Text)}}<p><a href="/{{$.Lang}}/{{.Kind}}s/{{.Slug}}">{{$.Labels.More}}</a></p></div></li>
 {{end}}</ol></section>{{end}}
+{{if .Skills}}<script>{const bs=document.querySelectorAll(".skills button"),list=document.querySelector(".works"),st=document.getElementById("used-in");
+bs.forEach(b=>b.onclick=()=>{const on=b.getAttribute("aria-pressed")!=="true",ids=b.dataset.works.split(" "),names=[];
+bs.forEach(o=>o.setAttribute("aria-pressed",on&&o===b));list.classList.toggle("pick",on);
+for(const li of list.children){const lit=on&&ids.includes(li.id.slice(5));li.classList.toggle("lit",lit);if(lit)names.push(li.querySelector("h3").textContent)}
+st.textContent=names.length?st.dataset.label+": "+names.join(", "):""})}</script>{{end}}
 {{with .Principles}}<section class="principles" id="principles"><h2>{{$.Labels.Principles}}</h2><ol class="creed">
 <li><h3>{{.title1}}</h3><p>{{.text1}}</p></li>
 <li><h3>{{.title2}}</h3><p>{{.text2}}</p></li>
@@ -185,7 +200,7 @@ func web(link string) string {
 type labels struct {
 	Contact, Resume, Path, Principles, Contacts, Open, Menu, Theme, Email, Phone string
 	Works, Personal, ForWork, More, NoTranslation, Role, Years, Stack, Status    string
-	Task, Actions, Result, Why, Features, Design                                 string
+	Task, Actions, Result, Why, Features, Design, Skills, UsedIn                 string
 }
 
 var siteLabels = map[string]labels{
@@ -193,17 +208,20 @@ var siteLabels = map[string]labels{
 		Open: "Открыт к предложениям", Menu: "Разделы", Theme: "Тема", Email: "Почта", Phone: "Телефон",
 		Works: "Проекты и кейсы", Personal: "Личное", ForWork: "Для работы", More: "Подробнее", NoTranslation: "нет перевода",
 		Role: "Роль", Years: "Годы", Stack: "Стек", Status: "Статус",
-		Task: "Задача", Actions: "Действия", Result: "Результат", Why: "Зачем сделал", Features: "Что умеет", Design: "Как устроен"},
+		Task: "Задача", Actions: "Действия", Result: "Результат", Why: "Зачем сделал", Features: "Что умеет", Design: "Как устроен",
+		Skills: "Навыки: нажмите, чтобы увидеть, где применял", UsedIn: "Применял здесь"},
 	"en": {Contact: "Contact", Resume: "Résumé PDF", Path: "Path", Principles: "Principles", Contacts: "Contacts",
 		Open: "Open to offers", Menu: "Sections", Theme: "Theme", Email: "Email", Phone: "Phone",
 		Works: "Projects and cases", Personal: "Personal", ForWork: "For work", More: "Read more", NoTranslation: "no translation",
 		Role: "Role", Years: "Years", Stack: "Stack", Status: "Status",
-		Task: "Task", Actions: "Actions", Result: "Result", Why: "Why I built it", Features: "What it does", Design: "How it works"},
+		Task: "Task", Actions: "Actions", Result: "Result", Why: "Why I built it", Features: "What it does", Design: "How it works",
+		Skills: "Skills: press one to see where I used it", UsedIn: "Used in"},
 	"uz": {Contact: "Boğlanish", Resume: "Rezyume PDF", Path: "Yöl", Principles: "Tamoyillar", Contacts: "Kontaktlar",
 		Open: "Takliflarga oçiq", Menu: "Bölimlar", Theme: "Mavzu", Email: "Poçta", Phone: "Telefon",
 		Works: "Loyihalar va keyslar", Personal: "Şaxsiy", ForWork: "Iş uçun", More: "Batafsil", NoTranslation: "tarjima yöq",
 		Role: "Rol", Years: "Yillar", Stack: "Stek", Status: "Holat",
-		Task: "Vazifa", Actions: "Harakatlar", Result: "Natija", Why: "Nega qildim", Features: "Nima qila oladi", Design: "Qanday tuzilgan"},
+		Task: "Vazifa", Actions: "Harakatlar", Result: "Natija", Why: "Nega qildim", Features: "Nima qila oladi", Design: "Qanday tuzilgan",
+		Skills: "Könikmalar: qayerda qöllaganimni köriş uçun bosing", UsedIn: "Qöllangan joylar"},
 }
 
 // langLink is one language in the header switcher; Missing: no Translation, shown inactive.
@@ -212,17 +230,24 @@ type langLink struct {
 	Missing    bool
 }
 
+// skillButton is one Skill above the Home panel.
+type skillButton struct {
+	Name  string
+	Works []int64 // the panel records it lights, in the panel's order
+}
+
 type homePage struct {
 	Lang, Title string
 	Switch      []langLink
 	Labels      labels
-	Hero        fields     // nil until the Hero is published
-	Path        []fields   // published records marked for the Path, in the owner's order
-	Works       []workCard // Cases and Projects published in this language, in the owner's order
-	Principles  fields     // nil until published
-	Contacts    fields     // nil until published
-	Open        bool       // the Плашка «Открыт к предложениям» is on
-	Preview     bool       // a draft shown to the owner, kept out of search
+	Hero        fields        // nil until the Hero is published
+	Path        []fields      // published records marked for the Path, in the owner's order
+	Works       []workCard    // Cases and Projects published in this language, in the owner's order
+	Skills      []skillButton // published Skills used in at least one record of Works
+	Principles  fields        // nil until published
+	Contacts    fields        // nil until published
+	Open        bool          // the Плашка «Открыт к предложениям» is on
+	Preview     bool          // a draft shown to the owner, kept out of search
 }
 
 // workPage is the page of one Case or Project in one language.
@@ -262,6 +287,29 @@ func home(ctx context.Context, c content, lang, draft string) (homePage, error) 
 	}
 	if p.Works, err = c.publishedWorks(ctx, lang); err != nil {
 		return p, err
+	}
+	skills, err := c.skills(ctx)
+	if err != nil {
+		return p, err
+	}
+	for _, s := range skills {
+		b := skillButton{}
+		for _, w := range p.Works {
+			if s.UsedIn(w.ID) {
+				b.Works = append(b.Works, w.ID)
+			}
+		}
+		if b.Works == nil && s.Entry() != draft { // its button would light nothing; its own preview still shows it
+			continue
+		}
+		f, err := text(s.Entry())
+		if err != nil {
+			return p, err
+		}
+		if f != nil {
+			b.Name = f["skill"]
+			p.Skills = append(p.Skills, b)
+		}
 	}
 	if p.Open, err = c.openToOffers(ctx); err != nil {
 		return p, err
