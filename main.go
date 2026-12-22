@@ -26,9 +26,18 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	var err error
-	if len(os.Args) > 1 && os.Args[1] == "set-password" {
+	cmd := ""
+	if len(os.Args) > 1 {
+		cmd = os.Args[1]
+	}
+	switch cmd {
+	case "set-password":
 		err = setPasswordCmd(ctx, os.Getenv("DATABASE_URL"), os.Args[2:], os.Stdin)
-	} else {
+	case "set-agent-key":
+		err = setAgentKeyCmd(ctx, os.Getenv("DATABASE_URL"), os.Stdout)
+	case "agent":
+		err = agentCmd(ctx, agentEnv(), os.Args[2:], os.Stdout)
+	default:
 		err = run(ctx)
 	}
 	if err != nil {
@@ -82,8 +91,9 @@ func newApp(ctx context.Context, dbURL string) (http.Handler, func(), error) {
 		}
 		fmt.Fprintln(w, "ok")
 	})
-	mux.Handle("/admin/", adminHandler(auth{pool}, content{pool}))
-	siteHandler(mux, content{pool})
+	mux.Handle("/admin/", adminHandler(auth{pool}, content{pool, roleOwner}))
+	mux.Handle("/api/agent/", agentAPI(auth{pool}, content{pool, roleAgent}))
+	siteHandler(mux, content{pool, roleVisitor})
 	return mux, pool.Close, nil
 }
 

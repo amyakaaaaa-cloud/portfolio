@@ -97,7 +97,38 @@ func setPasswordCmd(ctx context.Context, dbURL string, args []string, stdin io.R
 	})
 }
 
+// setAgentKeyCmd is `site set-agent-key`: it makes a new random key, stores its hash and prints the key once.
+// The old key stops working.
+func setAgentKeyCmd(ctx context.Context, dbURL string, out io.Writer) error {
+	if dbURL == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	pool, err := openDB(ctx, dbURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	key := rand.Text() + rand.Text() // 260 random bits: SHA-256 is enough, no slow hash needed
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO agent_key (id, key_hash) VALUES (1, $1)
+		ON CONFLICT (id) DO UPDATE SET key_hash = EXCLUDED.key_hash`, tokenHash(key)); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, key)
+	return err
+}
+
 type auth struct{ pool *pgxpool.Pool }
+
+// agent says whether the key is the agent's current key.
+func (a auth) agent(ctx context.Context, key string) (bool, error) {
+	if key == "" {
+		return false, nil
+	}
+	var ok bool
+	err := a.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM agent_key WHERE key_hash = $1)`, tokenHash(key)).Scan(&ok)
+	return ok, err
+}
 
 // login checks the credentials and opens a session, returning its cookie value.
 func (a auth) login(ctx context.Context, login, password string) (string, error) {
