@@ -1,15 +1,12 @@
 package main
 
 import (
-	"errors"
 	"html/template"
 	"log"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/jackc/pgx/v5"
 )
 
 const langCookie = "lang"
@@ -77,8 +74,8 @@ type homePage struct {
 func siteHandler(mux *http.ServeMux, c content) {
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		lang := preferredLang(r.Header.Get("Accept-Language"))
-		if c, err := r.Cookie(langCookie); err == nil && slices.Contains(langs, c.Value) {
-			lang = c.Value
+		if chosen, err := r.Cookie(langCookie); err == nil && slices.Contains(langs, chosen.Value) {
+			lang = chosen.Value
 		}
 		w.Header().Set("Vary", "Cookie, Accept-Language")
 		http.Redirect(w, r, "/"+lang+"/", http.StatusFound)
@@ -97,15 +94,13 @@ func siteHandler(mux *http.ServeMux, c content) {
 	for _, lang := range langs {
 		// Each language page shows itself as it is, whatever the cookie or browser says.
 		mux.HandleFunc("GET /"+lang+"/{$}", func(w http.ResponseWriter, r *http.Request) {
-			p := homePage{Lang: lang, Langs: langs, Labels: siteLabels[lang]}
 			hero, err := c.published(r.Context(), "hero", lang)
-			if err == nil {
-				p.Hero = hero
-			} else if !errors.Is(err, pgx.ErrNoRows) {
+			if err != nil {
 				log.Printf("home %s: %v", lang, err)
 				http.Error(w, "internal error", http.StatusInternalServerError)
 				return
 			}
+			p := homePage{Lang: lang, Langs: langs, Labels: siteLabels[lang], Hero: hero}
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			if err := sitePages.ExecuteTemplate(w, "home", p); err != nil {
 				log.Printf("render home: %v", err)

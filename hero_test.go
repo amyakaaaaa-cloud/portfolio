@@ -100,6 +100,9 @@ func TestHeroEditStaysDraftUntilPublished(t *testing.T) {
 	edited := heroes["ru"]
 	edited.title = "Новый заголовок Героя"
 	saveHero(t, base, session, csrf, "ru", edited)
+	if _, page := send(t, "GET", base+"/admin/hero/ru", session, nil); !strings.Contains(page, "На сайте, есть неопубликованная правка.") {
+		t.Error("RU editor does not say the edit is unpublished")
+	}
 	if page := homeHTML(t, base, "ru"); !strings.Contains(page, heroes["ru"].title) || strings.Contains(page, edited.title) {
 		t.Fatal("the site shows the draft instead of the published Hero")
 	}
@@ -125,8 +128,16 @@ func TestHeroEditorShowsRUWhileEditingENandUZ(t *testing.T) {
 			t.Errorf("%s editor does not show the RU text", lang)
 		}
 	}
-	if _, page := send(t, "GET", base+"/admin/hero/en", session, nil); !strings.Contains(page, `value="`+heroes["en"].title+`"`) {
+	_, page := send(t, "GET", base+"/admin/hero/en", session, nil)
+	if !strings.Contains(page, `value="`+heroes["en"].title+`"`) {
 		t.Error("EN editor does not show the saved EN draft")
+	}
+	if !strings.Contains(page, "Черновик, ещё не на сайте.") {
+		t.Error("EN editor does not say the draft is not on the site")
+	}
+	_, page = send(t, "GET", base+"/admin/hero/uz", session, nil)
+	if !strings.Contains(page, "Ещё нет текста.") {
+		t.Error("UZ editor does not say there is no text yet")
 	}
 	if res, _ := send(t, "GET", base+"/admin/hero/de", session, nil); res.StatusCode != http.StatusNotFound {
 		t.Errorf("editor for an unknown language = %d, want 404", res.StatusCode)
@@ -142,13 +153,13 @@ func TestUzbekTextIsStoredAndServedInNFC(t *testing.T) {
 	saveHero(t, base, session, csrf, "uz", hero{
 		name:     "O\u0308zbek G\u0306olib",
 		title:    "S\u0327ahar C\u0327iroqlari",
-		subtitle: "san'at va ma\u2019lumot",
+		subtitle: "san'at va ma\u2019lumot, \u2018kitob\u2019",
 	})
 	if got := publishHero(t, base, session, csrf); got != http.StatusSeeOther {
 		t.Fatalf("publish = %d, want 303", got)
 	}
 	page := homeHTML(t, base, "uz")
-	for _, want := range []string{"Özbek Ğolib", "Şahar Çiroqlari", "sanʼat va maʼlumot"} {
+	for _, want := range []string{"Özbek Ğolib", "Şahar Çiroqlari", "sanʼat va maʼlumot, \u2018kitob\u2019"} { // quotes stay quotes
 		if !strings.Contains(page, want) {
 			t.Errorf("/uz/ lacks NFC %q", want)
 		}

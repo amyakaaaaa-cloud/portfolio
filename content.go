@@ -30,17 +30,27 @@ func (e incompleteError) Error() string {
 
 var errUnknown = errors.New("unknown entry or language")
 
-// typedTutuq is an apostrophe typed after a letter, standing in for the tutuq.
-var typedTutuq = regexp.MustCompile(`(\pL)['’‘` + "`" + `]`)
+// typedTutuq is an apostrophe typed between two letters, standing in for the tutuq; quotes around words do not match.
+var typedTutuq = regexp.MustCompile(`(\pL)['’` + "`" + `](\pL)`)
 
 // normalize trims the text and stores it in NFC; in Uzbek a typed apostrophe becomes the tutuq U+02BC.
 func normalize(lang, s string) string {
 	s = norm.NFC.String(strings.TrimSpace(s))
 	if lang == "uz" {
-		s = typedTutuq.ReplaceAllString(s, "${1}ʼ")
+		s = typedTutuq.ReplaceAllString(s, "${1}ʼ${2}")
 	}
 	return s
 }
+
+// status is the state of a Translation as the owner sees it.
+type translationStatus string
+
+const (
+	statusNone   translationStatus = "Ещё нет текста."
+	statusDraft  translationStatus = "Черновик, ещё не на сайте."
+	statusOnSite translationStatus = "На сайте."
+	statusEdited translationStatus = "На сайте, есть неопубликованная правка."
+)
 
 // content owns Translations, their versions and publishing.
 type content struct{ pool *pgxpool.Pool }
@@ -68,21 +78,29 @@ func (c content) saveDraft(ctx context.Context, entry, lang string, in fields) e
 	})
 }
 
-// draft returns the newest version, and whether it differs from what is on the site. No version: empty fields.
-func (c content) draft(ctx context.Context, entry, lang string) (fields, bool, error) {
+// draft returns the newest version and the Translation's status. No version: empty fields.
+func (c content) draft(ctx context.Context, entry, lang string) (fields, translationStatus, error) {
 	if !known(entry, lang) {
-		return nil, false, errUnknown
+		return nil, "", errUnknown
 	}
 	f := fields{}
-	var unpublished bool
+	var onSite, isPublished bool
 	err := c.pool.QueryRow(ctx, `
-		SELECT v.fields, t.published_version IS DISTINCT FROM v.id
+		SELECT v.fields, t.published_version IS NOT NULL, t.published_version IS NOT DISTINCT FROM v.id
 		FROM versions v JOIN translations t USING (entry, lang)
-		WHERE v.entry = $1 AND v.lang = $2 ORDER BY v.id DESC LIMIT 1`, entry, lang).Scan(&f, &unpublished)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return f, false, nil
+		WHERE v.entry = $1 AND v.lang = $2 ORDER BY v.id DESC LIMIT 1`, entry, lang).Scan(&f, &onSite, &isPublished)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return f, statusNone, nil
+	case err != nil:
+		return nil, "", err
+	case isPublished:
+		return f, statusOnSite, nil
+	case onSite:
+		return f, statusEdited, nil
+	default:
+		return f, statusDraft, nil
 	}
-	return f, unpublished, err
 }
 
 // publish puts the newest version of every language on the site at once, only if all of them are filled in.
@@ -124,11 +142,14 @@ func (c content) publish(ctx context.Context, entry string) error {
 	})
 }
 
-// published returns the Translation as it is on the site, or pgx.ErrNoRows if it is not published.
+// published returns the Translation as it is on the site, or nil if it is not published.
 func (c content) published(ctx context.Context, entry, lang string) (fields, error) {
 	f := fields{}
 	err := c.pool.QueryRow(ctx, `
 		SELECT v.fields FROM translations t JOIN versions v ON v.id = t.published_version
 		WHERE t.entry = $1 AND t.lang = $2`, entry, lang).Scan(&f)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
 	return f, err
 }

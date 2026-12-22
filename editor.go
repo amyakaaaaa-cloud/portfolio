@@ -10,13 +10,13 @@ import (
 )
 
 var _ = template.Must(adminPages.Parse(`
-{{define "hero"}}{{template "head" (print "Герой — " .LANG)}}
+{{define "hero"}}{{template "head" (print "Герой — " .LangUpper)}}
 <p><a href="/admin/">Админка</a></p>
-<h1>Герой — {{.LANG}}</h1>
+<h1>Герой — {{.LangUpper}}</h1>
 <nav>{{range .Langs}} <a href="/admin/hero/{{.}}"{{if eq . $.Lang}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
 <p>{{.Status}}</p>
-{{with .RU}}<section aria-label="Текст RU"><h2>RU</h2>
+{{with .RU}}<section aria-label="Текст RU"><h2>RU, последний текст</h2>
 <p>{{.name}}</p><p>{{.title}}</p><p>{{.subtitle}}</p></section>{{end}}
 <form method="post" action="/admin/hero/{{.Lang}}">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -32,20 +32,21 @@ var _ = template.Must(adminPages.Parse(`
 `))
 
 type heroEditor struct {
-	Lang, LANG, CSRF, Status, Error string
-	Langs                           []string
-	Draft, RU                       fields
+	Lang, LangUpper, CSRF, Error string
+	Status                       translationStatus
+	Langs                        []string
+	Draft, RU                    fields
 }
 
 // editorRoutes serves the Editor: drafts per language, published together.
 func editorRoutes(mux *http.ServeMux, a auth, c content) {
 	page := func(w http.ResponseWriter, r *http.Request, status int, lang, csrf, problem string) {
-		draft, unpublished, err := c.draft(r.Context(), "hero", lang)
+		draft, st, err := c.draft(r.Context(), "hero", lang)
 		if errors.Is(err, errUnknown) {
 			http.NotFound(w, r)
 			return
 		}
-		p := heroEditor{Lang: lang, LANG: strings.ToUpper(lang), CSRF: csrf, Error: problem, Langs: langs, Draft: draft}
+		p := heroEditor{Lang: lang, LangUpper: strings.ToUpper(lang), CSRF: csrf, Error: problem, Status: st, Langs: langs, Draft: draft}
 		if err == nil && lang != "ru" {
 			p.RU, _, err = c.draft(r.Context(), "hero", "ru")
 		}
@@ -53,14 +54,6 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			log.Printf("hero editor: %v", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
-		}
-		switch {
-		case draft["name"] == "" && !unpublished:
-			p.Status = "Ещё нет текста."
-		case unpublished:
-			p.Status = "Есть неопубликованный черновик."
-		default:
-			p.Status = "На сайте."
 		}
 		render(w, status, "hero", p)
 	}
@@ -70,8 +63,11 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 	}))
 	mux.HandleFunc("POST /admin/hero/{lang}", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
 		lang := r.PathValue("lang")
-		err := c.saveDraft(r.Context(), "hero", lang, fields{
-			"name": r.PostFormValue("name"), "title": r.PostFormValue("title"), "subtitle": r.PostFormValue("subtitle")})
+		in := fields{}
+		for _, name := range entryFields["hero"] {
+			in[name] = r.PostFormValue(name)
+		}
+		err := c.saveDraft(r.Context(), "hero", lang, in)
 		switch {
 		case errors.Is(err, errUnknown):
 			http.NotFound(w, r)
