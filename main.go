@@ -96,6 +96,13 @@ func newApp(ctx context.Context, dbURL, imagesDir string) (http.Handler, func(),
 			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
 			return
 		}
+		// Set only in production: the backup container touches this file after every good backup.
+		if stamp := os.Getenv("BACKUP_STAMP"); stamp != "" {
+			if info, err := os.Stat(stamp); err != nil || time.Since(info.ModTime()) > 26*time.Hour {
+				http.Error(w, "last backup is older than 26 hours", http.StatusServiceUnavailable)
+				return
+			}
+		}
 		fmt.Fprintln(w, "ok")
 	})
 	pictures := images{imagesDir, &sync.Mutex{}}

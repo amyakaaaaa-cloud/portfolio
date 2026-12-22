@@ -31,13 +31,32 @@ services:
     container_name: portfolio-site
     environment:
       DATABASE_URL: postgres://site:${POSTGRES_PASSWORD:?}@db:5432/site
+      BACKUP_STAMP: /backup-status/ok
     depends_on: { db: { condition: service_healthy } }
     # Uploads over 1 MB go through /tmp: a tmpfs there would count against the memory limit.
-    volumes: ["images:/images", "tmp:/tmp"]
+    volumes: ["images:/images", "tmp:/tmp", "backup_status:/backup-status:ro"]
     networks: [db, web]
     read_only: true
     cap_drop: [ALL]
     mem_limit: 256m
+
+  backup:
+    <<: *common
+    image: postgres:19.0-alpine
+    entrypoint: ["sh", "/backup.sh"]
+    command: [loop]
+    init: true
+    environment:
+      PGHOST: db
+      PGUSER: site
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+    depends_on: { db: { condition: service_healthy } }
+    volumes: ["./backup.sh:/backup.sh:ro", "./backups:/backups", "images:/images:ro", "backup_status:/status"]
+    networks: [db]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    mem_limit: 128m
 
   # Only for a server without TonyOS: COMPOSE_PROFILES=caddy in .env.
   caddy:
@@ -66,5 +85,6 @@ volumes:
   db:
   images:
   tmp:
+  backup_status:
   caddy_data:
   caddy_config:

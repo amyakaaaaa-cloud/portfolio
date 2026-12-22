@@ -7,8 +7,10 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -80,6 +82,27 @@ func TestHealthFailsWhenDatabaseIsGone(t *testing.T) {
 	dropDB()
 	if got := status(t, base+"/healthz"); got != http.StatusServiceUnavailable {
 		t.Fatalf("GET /healthz = %d, want 503", got)
+	}
+}
+
+func TestHealthFailsWithoutFreshBackup(t *testing.T) {
+	stamp := filepath.Join(t.TempDir(), "ok")
+	t.Setenv("BACKUP_STAMP", stamp)
+	base, _, _ := startApp(t)
+	if got := status(t, base+"/healthz"); got != http.StatusServiceUnavailable {
+		t.Fatalf("no backup yet: GET /healthz = %d, want 503", got)
+	}
+	if err := os.WriteFile(stamp, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for age, want := range map[time.Duration]int{25 * time.Hour: http.StatusOK, 27 * time.Hour: http.StatusServiceUnavailable} {
+		at := time.Now().Add(-age)
+		if err := os.Chtimes(stamp, at, at); err != nil {
+			t.Fatal(err)
+		}
+		if got := status(t, base+"/healthz"); got != want {
+			t.Fatalf("backup is %v old: GET /healthz = %d, want %d", age, got, want)
+		}
 	}
 }
 
