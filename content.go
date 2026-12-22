@@ -22,6 +22,8 @@ type fields map[string]string
 var entryFields = map[string][]string{
 	"hero":       {"name", "title", "subtitle"},
 	"principles": {"title1", "text1", "title2", "text2", "title3", "text3"},
+	// shortcut: the links repeat in every language, as publishing needs all fields; move them to a language-free record if that annoys the owner.
+	"contacts": {"text", "telegram", "email", "phone", "linkedin", "github"},
 }
 
 // experienceFields are the fields of one Experience record, entry "exp-<id>".
@@ -461,6 +463,22 @@ func (c content) experience(ctx context.Context) ([]experienceRecord, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[experienceRecord])
+}
+
+// openToOffers says whether the «Открыт к предложениям» badge is on.
+func (c content) openToOffers(ctx context.Context) (bool, error) {
+	var open bool
+	err := c.pool.QueryRow(ctx, `SELECT open_to_offers FROM site_flags`).Scan(&open)
+	return open, err
+}
+
+// setOpenToOffers turns the badge on or off in every language at once.
+func (c content) setOpenToOffers(ctx context.Context, open bool) error {
+	if err := c.ownerOnly(); err != nil {
+		return err
+	}
+	_, err := c.pool.Exec(ctx, `UPDATE site_flags SET open_to_offers = $1`, open)
+	return err
 }
 
 // pathEntries lists the entries of the records shown in the Path, in order.

@@ -5,6 +5,7 @@ import (
 	"html/template"
 	"log"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -35,12 +36,31 @@ func preferredLang(header string) string {
 	return best
 }
 
-var sitePages = template.Must(template.New("").Parse(`
+var sitePages = template.Must(template.New("").Funcs(siteFuncs).Parse(`
 {{define "home"}}<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">{{if .Preview}}<meta name="robots" content="noindex">{{end}}<title>Amir Yusupov</title>
+<script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <style>
+:root{--bg:#e4e4e2;--ink:#0b0b0b;--muted:#565654;--rule:#b9b9b6;--accent:#c4230f;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0b;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#ff3b24;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0b0b0b;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#ff3b24;color-scheme:dark}
 html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Golos Text",system-ui,sans-serif;font-size:18px;line-height:1.5}
+a{color:inherit}
+header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:12px 32px;align-items:center;justify-content:space-between;padding:16px 5vw;background:var(--bg);border-bottom:1px solid var(--rule)}
+header nav{display:flex;flex-wrap:wrap;gap:8px clamp(14px,3vw,40px)}
+header a{text-decoration:none}header a:hover{text-decoration:underline}
+header button{font:inherit;color:inherit;background:none;border:1px solid var(--rule);border-radius:999px;padding:2px 14px;cursor:pointer}
+[id]{scroll-margin-top:80px}
+.portrait{display:block;width:min(320px,60vw);margin:32px 0;fill:var(--muted)}
+main>section{padding:0 5vw}
+.btn{display:inline-block;padding:10px 20px;border:1px solid var(--ink);text-decoration:none}
+.btn:first-child{background:var(--accent);border-color:var(--accent);color:#fff}
+.badge{display:inline-block;margin:0;padding:4px 14px;border:1px solid var(--accent);border-radius:999px;color:var(--accent)}
+main>section.contacts{padding:14vh 5vw;background:var(--ink);color:var(--bg)}
+.contacts ul{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px 1.2em;font-size:clamp(20px,2vw,30px)}
+.contacts a:hover{color:var(--accent)}
 .track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;list-style:none;padding:0}
 .track li{flex:0 0 min(80vw,320px);scroll-snap-align:start}
 .creed{list-style:none;padding:0}
@@ -49,9 +69,13 @@ html{scroll-behavior:smooth}
 @keyframes rise{from{opacity:0;transform:translateY(24px)}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>
-<header><nav aria-label="Язык / Language / Til">
+<header><nav class="menu" aria-label="{{.Labels.Menu}}">
+{{- if .Path}}<a href="#path">{{.Labels.Path}}</a>{{end -}}
+{{- if .Principles}}<a href="#principles">{{.Labels.Principles}}</a>{{end -}}
+{{- if .Contacts}}<a href="#contacts">{{.Labels.Contacts}}</a>{{end -}}
+</nav><nav aria-label="Язык / Language / Til">
 {{- range .Langs}} <a href="/lang/{{.}}" rel="nofollow" hreflang="{{.}}"{{if eq . $.Lang}} aria-current="true"{{end}}>{{.}}</a>{{end}}
-</nav></header>
+</nav><button id="theme" type="button" hidden>{{.Labels.Theme}}</button></header>
 <main>
 {{with .Hero}}<section class="hero" id="top">
 {{/* shortcut: a drawn placeholder until the Images module serves the real portrait. */ -}}
@@ -59,6 +83,7 @@ html{scroll-behavior:smooth}
 <div><p>{{.name}}</p>
 <h1>{{.title}}</h1>
 <p>{{.subtitle}}</p>
+{{if $.Open}}<p class="badge">{{$.Labels.Open}}</p>{{end}}
 <p><a class="btn" href="#contacts">{{$.Labels.Contact}}</a> <a class="btn" href="/{{$.Lang}}/resume.pdf">{{$.Labels.Resume}}</a></p></div>
 </section>{{end}}
 {{with .Path}}<section class="path" id="path"><h2>{{$.Labels.Path}}</h2><ol class="track">
@@ -69,17 +94,48 @@ html{scroll-behavior:smooth}
 <li><h3>{{.title2}}</h3><p>{{.text2}}</p></li>
 <li><h3>{{.title3}}</h3><p>{{.text3}}</p></li>
 </ol></section>{{end}}
+{{with .Contacts}}<section class="contacts" id="contacts"><h2>{{$.Labels.Contacts}}</h2>
+{{if $.Open}}<p class="badge">{{$.Labels.Open}}</p>{{end}}
+<p>{{.text}}</p>
+<ul>
+<li><a href="{{.telegram}}">Telegram</a></li>
+<li><a href="mailto:{{.email}}" aria-label="{{$.Labels.Email}}">{{.email}}</a></li>
+<li><a href="tel:{{dial .phone}}" aria-label="{{$.Labels.Phone}}">{{.phone}}</a></li>
+<li><a href="{{.linkedin}}">{{if hh .linkedin}}hh{{else}}LinkedIn{{end}}</a></li>
+<li><a href="{{.github}}">GitHub</a></li>
+</ul></section>{{end}}
 </main>
+<script>{const b=document.getElementById("theme"),d=document.documentElement;b.hidden=false;b.onclick=()=>{
+const t=(d.dataset.theme||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light"))==="dark"?"light":"dark";
+d.dataset.theme=t;try{localStorage.setItem("theme",t)}catch{}}}</script>
 </body></html>{{end}}
 `))
 
+// siteFuncs format Contacts for links.
+var siteFuncs = template.FuncMap{
+	// dial keeps the digits and a leading + of a phone number, for a tel: link.
+	"dial": func(phone string) string {
+		return strings.Map(func(r rune) rune {
+			if r >= '0' && r <= '9' || r == '+' {
+				return r
+			}
+			return -1
+		}, phone)
+	},
+	// hh says the LinkedIn/hh link points at hh rather than LinkedIn.
+	"hh": func(link string) bool {
+		u, err := url.Parse(link)
+		return err == nil && (strings.HasPrefix(u.Hostname(), "hh.") || strings.Contains(u.Hostname(), ".hh."))
+	},
+}
+
 // labels are the site's own words, which live in code rather than in Content.
-type labels struct{ Contact, Resume, Path, Principles string }
+type labels struct{ Contact, Resume, Path, Principles, Contacts, Open, Menu, Theme, Email, Phone string }
 
 var siteLabels = map[string]labels{
-	"ru": {"Связаться", "Резюме PDF", "Путь", "Принципы"},
-	"en": {"Contact", "Résumé PDF", "Path", "Principles"},
-	"uz": {"Boğlanish", "Rezyume PDF", "Yöl", "Tamoyillar"},
+	"ru": {"Связаться", "Резюме PDF", "Путь", "Принципы", "Контакты", "Открыт к предложениям", "Разделы", "Тема", "Почта", "Телефон"},
+	"en": {"Contact", "Résumé PDF", "Path", "Principles", "Contacts", "Open to offers", "Sections", "Theme", "Email", "Phone"},
+	"uz": {"Boğlanish", "Rezyume PDF", "Yöl", "Tamoyillar", "Kontaktlar", "Takliflarga oçiq", "Bölimlar", "Mavzu", "Poçta", "Telefon"},
 }
 
 type homePage struct {
@@ -89,6 +145,8 @@ type homePage struct {
 	Hero       fields   // nil until the Hero is published
 	Path       []fields // published records marked for the Path, in the owner's order
 	Principles fields   // nil until published
+	Contacts   fields   // nil until published
+	Open       bool     // the «Открыт к предложениям» badge is on
 	Preview    bool     // a draft shown to the owner, kept out of search
 }
 
@@ -110,6 +168,12 @@ func home(ctx context.Context, c content, lang, draft string) (homePage, error) 
 		return p, err
 	}
 	if p.Principles, err = text("principles"); err != nil {
+		return p, err
+	}
+	if p.Contacts, err = text("contacts"); err != nil {
+		return p, err
+	}
+	if p.Open, err = c.openToOffers(ctx); err != nil {
 		return p, err
 	}
 	entries, err := c.pathEntries(ctx)

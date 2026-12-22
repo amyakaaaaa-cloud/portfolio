@@ -98,13 +98,15 @@ type reviewQueue struct {
 }
 
 // entryTitles name the entries in the admin.
-var entryTitles = map[string]string{"hero": "Герой", "principles": "Принципы"}
+var entryTitles = map[string]string{"hero": "Герой", "principles": "Принципы", "contacts": "Контакты"}
 
 // fieldLabels name the fields in the editor.
 var fieldLabels = map[string]string{
 	"name": "Имя", "title": "Заголовок", "subtitle": "Подзаголовок",
 	"title1": "Принцип 1", "text1": "Пояснение 1", "title2": "Принцип 2", "text2": "Пояснение 2", "title3": "Принцип 3", "text3": "Пояснение 3",
 	"when": "Когда: год или «Дальше»", "text": "Текст",
+	"telegram": "Telegram, ссылка https://t.me/…", "email": "Почта", "phone": "Телефон",
+	"linkedin": "LinkedIn или hh, ссылка", "github": "GitHub, ссылка",
 }
 
 // entryTitle names any entry in the admin.
@@ -267,6 +269,15 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 		default:
 			http.Redirect(w, r, "/admin/experience#exp-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
 		}
+	}))
+
+	mux.HandleFunc("POST /admin/offers", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
+		if err := c.setOpenToOffers(r.Context(), r.PostFormValue("open") != ""); err != nil {
+			log.Printf("offers: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		http.Redirect(w, r, "/admin/", http.StatusSeeOther)
 	}))
 
 	queue := func(w http.ResponseWriter, r *http.Request, status int, csrf, problem string) {
