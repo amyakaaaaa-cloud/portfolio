@@ -58,9 +58,9 @@ var sitePages = template.Must(template.New("").Funcs(siteFuncs).Parse(`
 {{end}}<link rel="alternate" type="application/rss+xml" href="/{{.Lang}}/blog/rss.xml">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <style>
-:root{--bg:#e4e4e2;--ink:#0b0b0b;--muted:#565654;--rule:#b9b9b6;--accent:#c4230f;color-scheme:light}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0b;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#ff3b24;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#0b0b0b;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#ff3b24;color-scheme:dark}
+:root{--bg:#e4e4e2;--ink:#0b0b0b;--muted:#565654;--rule:#b9b9b6;--accent:#b8123a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0b;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#f5304f;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0b0b0b;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#f5304f;color-scheme:dark}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Golos Text",system-ui,sans-serif;font-size:18px;line-height:1.5}
 a{color:inherit}

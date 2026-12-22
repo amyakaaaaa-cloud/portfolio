@@ -247,18 +247,49 @@ func (a auth) owner(next func(w http.ResponseWriter, r *http.Request, csrf strin
 }
 
 var adminPages = template.Must(template.New("").Parse(`
+{{define "theme"}}:root{--bg:#dededb;--card:#f6f6f3;--ink:#0b0b0b;--muted:#565654;--rule:#cbcbc7;--accent:#b8123a;--on:#fff;--f1:#fff;--f2:#cfcfcb;--f3:#a9a9a5;--edge:#85857f;--floor:#dcdcd8;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#050505;--card:#141414;--ink:#fff;--muted:#a3a3a3;--rule:#292929;--accent:#f5304f;--on:#0b0b0b;--f1:#2b3138;--f2:#171b20;--f3:#0d1013;--edge:#454d56;--floor:#1c2126;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif}
+a{color:inherit}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+{{end}}
+
 {{define "head"}}<!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="robots" content="noindex">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>{{.}}</title></head><body>{{end}}
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>{{.}}</title>
+<style>
+{{template "theme"}}body{max-width:900px;margin:0 auto;padding:16px 16px 64px;overflow-wrap:anywhere}
+h1{margin:8px 0 16px;font-size:clamp(24px,4vw,32px);line-height:1.2}h2{font-size:19px}h3{margin:0 0 8px;color:var(--muted);font-size:14px;font-weight:400}
+p{margin:0 0 14px}ol,ul{list-style:none;margin:16px 0;padding:0}
+body>ol>li,body>ul>li,section{margin:0 0 14px;padding:18px;background:var(--card);border:1px solid var(--rule);border-radius:20px}
+section h2{margin:0 0 12px}section li{padding:14px 0;border-top:1px solid var(--rule)}section p{white-space:pre-line}
+section:has(>div){display:grid;grid-template-columns:1fr 1fr;gap:0 28px}section:has(>div)>:not(div){grid-column:1/-1}
+nav,p:has(>a+a){display:flex;flex-wrap:wrap;gap:8px}
+nav a{padding:9px 16px;border:1px solid var(--rule);border-radius:12px;text-decoration:none}nav a[aria-current]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+nav+p{margin-top:14px}form{margin:0 0 12px}
+label{display:block;margin:0 0 12px;color:var(--muted);font-size:14px}label:has([type=checkbox]){color:var(--ink);font-size:16px}
+input,textarea,select{display:block;width:100%;min-height:44px;margin-top:5px;padding:9px 12px;border:1px solid var(--rule);border-radius:12px;background:var(--card);color:var(--ink);font:inherit;font-size:16px}
+textarea{resize:vertical;field-sizing:content;min-height:112px}
+[type=checkbox]{display:inline-block;width:22px;height:22px;min-height:0;margin:0 8px 0 0;accent-color:var(--accent);vertical-align:-5px}
+fieldset{margin:0 0 12px;padding:14px 14px 2px;border:1px solid var(--rule);border-radius:12px}
+button{min-height:44px;min-width:44px;padding:9px 18px;border:1px solid var(--rule);border-radius:12px;background:var(--card);color:inherit;font:inherit;cursor:pointer}
+button:hover{border-color:var(--ink)}button:disabled{opacity:.4;cursor:default}
+form[action$="/publish"] button,.login button{background:var(--accent);border-color:var(--accent);color:var(--on)}
+form[action$="/up"],form[action$="/down"]{display:inline-block}
+[role=alert]{padding:12px 16px;border:1px solid var(--accent);border-radius:12px;color:var(--accent)}
+.login{max-width:380px;margin:12vh auto 0;padding:24px;background:var(--card);border:1px solid var(--rule);border-radius:20px}.login button{width:100%}
+@media (max-width:700px){section:has(>div){grid-template-columns:1fr}}
+</style></head><body>{{end}}
 
 {{define "login"}}{{template "head" "Вход"}}
+<main class="login">
 <h1>Вход</h1>
 {{with .}}<p role="alert">{{.}}</p>{{end}}
 <form method="post" action="/admin/login">
 <p><label>Логин <input name="login" autocomplete="username" required></label></p>
 <p><label>Пароль <input type="password" name="password" autocomplete="current-password" required></label></p>
 <p><button>Войти</button></p>
-</form></body></html>{{end}}
+</form></main></body></html>{{end}}
 `))
 
 func render(w http.ResponseWriter, status int, name string, data any) {

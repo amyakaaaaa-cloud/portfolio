@@ -260,13 +260,8 @@ var _ = template.Must(adminPages.Parse(`
 <html lang="ru"><head><meta charset="utf-8"><meta name="robots" content="noindex">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Админка</title>
 <style>
-:root{--bg:#dededb;--card:#f6f6f3;--ink:#0b0b0b;--muted:#565654;--rule:#cbcbc7;--accent:#c4230f;--on:#fff;--f1:#fff;--f2:#cfcfcb;--f3:#a9a9a5;--edge:#85857f;--floor:#dcdcd8;color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#050505;--card:#141414;--ink:#fff;--muted:#a3a3a3;--rule:#292929;--accent:#ff3b24;--on:#0b0b0b;--f1:#2b3138;--f2:#171b20;--f3:#0d1013;--edge:#454d56;--floor:#1c2126;color-scheme:dark}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif}
-a{color:inherit}h1,h2,p,ul{margin:0}ul{list-style:none;padding:0}
+{{template "theme"}}h1,h2,p,ul{margin:0}ul{list-style:none;padding:0}
 h1{font-size:clamp(20px,2.4vw,30px);line-height:1.2}h2{font-size:19px}
-:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .duo{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) 350px;grid-template-rows:minmax(0,1fr) auto auto;height:100vh;height:100dvh;min-height:640px;padding:14px}
 .c{display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0;padding:22px;background:var(--card);border:1px solid var(--rule);border-radius:20px}
 .mapc{grid-area:1/1/-1/2;padding:0;overflow:hidden;position:relative}
@@ -293,7 +288,7 @@ meter{display:block;width:100%;height:12px}
 .node text.n{font:500 19px "Golos Text",system-ui,sans-serif;text-transform:none;letter-spacing:0;fill:var(--muted)}.node text.n.hot{fill:var(--accent)}
 .node:hover text,.node:focus-visible text,.node:hover text.n,.node:focus-visible text.n,.chip text{fill:var(--on)}
 .node text.big{font-size:46px}.node text.small{font-size:16px;font-weight:700;text-transform:none}
-@media (max-width:1000px){.duo{display:flex;flex-direction:column;height:auto}.map{height:auto}.top{position:static}}
+@media (max-width:1000px){.duo{display:flex;flex-direction:column;height:auto}.dl{flex:none;max-height:45vh}.map{height:auto}.top{position:static}}
 @media (max-width:760px){.duo{gap:10px;padding:10px}.c{padding:16px}.mapc{padding:0}.top{padding:14px}.map.wide{display:none}.map.phone{display:block}}
 </style></head><body>
 <main class="duo">

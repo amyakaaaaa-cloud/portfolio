@@ -108,7 +108,7 @@ func drawOG(title, name string) ([]byte, error) {
 	img := image.NewRGBA(image.Rect(0, 0, ogWidth, ogHeight))
 	draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{0x0b, 0x0b, 0x0b, 0xff}), image.Point{}, draw.Src)
 	big.draw(img, color.White, ogMargin)
-	small.draw(img, color.RGBA{0xff, 0x3b, 0x24, 0xff}, nameTop)
+	small.draw(img, color.RGBA{0xf5, 0x30, 0x4f, 0xff}, nameTop)
 	var out bytes.Buffer
 	err = png.Encode(&out, img)
 	return out.Bytes(), err
