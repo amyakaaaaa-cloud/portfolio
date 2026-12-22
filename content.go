@@ -33,10 +33,12 @@ var experienceFields = []string{"when", "title", "text"}
 // skillFields are the fields of a Skill, entry "skill-<id>".
 var skillFields = []string{"skill"}
 
-// workFields are the fields of a Case ("case-<id>") and of a Project ("project-<id>"), by kind.
-var workFields = map[string][]string{
+// pageFields are the fields of a Case ("case-<id>"), a Project ("project-<id>") and a Note ("note-<id>"), by kind:
+// the records with a page of their own.
+var pageFields = map[string][]string{
 	"case":    {"title", "role", "years", "stack", "status", "summary", "task", "actions", "result"},
 	"project": {"title", "role", "years", "stack", "status", "summary", "why", "features", "design"},
+	"note":    {"title", "body"}, // body is Markdown
 }
 
 // numberedID returns the record id of an entry "<prefix>-<id>"; only the canonical form counts.
@@ -52,9 +54,9 @@ func experienceID(entry string) (int64, bool) { return numberedID(entry, "exp") 
 // skillID returns the record id of a Skill entry "skill-<id>".
 func skillID(entry string) (int64, bool) { return numberedID(entry, "skill") }
 
-// workOf returns the kind and record id of a Case or Project entry. Each of its Translations publishes alone.
-func workOf(entry string) (kind string, id int64, ok bool) {
-	for kind := range workFields {
+// pageOf returns the kind and record id of a Case, Project or Note entry. Each of its Translations publishes alone.
+func pageOf(entry string) (kind string, id int64, ok bool) {
+	for kind := range pageFields {
 		if id, ok := numberedID(entry, kind); ok {
 			return kind, id, true
 		}
@@ -70,8 +72,8 @@ func fieldsOf(entry string) ([]string, bool) {
 	if _, ok := skillID(entry); ok {
 		return skillFields, true
 	}
-	if kind, _, ok := workOf(entry); ok {
-		return workFields[kind], true
+	if kind, _, ok := pageOf(entry); ok {
+		return pageFields[kind], true
 	}
 	f, ok := entryFields[entry]
 	return f, ok
@@ -89,10 +91,15 @@ var errUnknown = errors.New("unknown entry or language")
 // typedTutuq is an apostrophe typed between two letters, standing in for the tutuq; quotes around words do not match.
 var typedTutuq = regexp.MustCompile(`(\pL)['’` + "`" + `](\pL)`)
 
-// normalize trims the text and stores it in NFC; in Uzbek a typed apostrophe becomes the tutuq U+02BC.
-func normalize(lang, s string) string {
+// markdownTutuq leaves the backtick alone: in Markdown it closes code, as in `main`da.
+var markdownTutuq = regexp.MustCompile(`(\pL)['’](\pL)`)
+
+// normalize trims the text of the field name and stores it in NFC; in Uzbek a typed apostrophe becomes the tutuq U+02BC.
+func normalize(lang, name, s string) string {
 	s = norm.NFC.String(strings.TrimSpace(s))
-	if lang == "uz" {
+	if lang == "uz" && name == "body" {
+		s = markdownTutuq.ReplaceAllString(s, "${1}ʼ${2}")
+	} else if lang == "uz" {
 		s = typedTutuq.ReplaceAllString(s, "${1}ʼ${2}")
 	}
 	return s
@@ -150,7 +157,7 @@ func (c content) saveDraft(ctx context.Context, entry, lang string, in fields) e
 	names, _ := fieldsOf(entry)
 	f := fields{}
 	for _, name := range names {
-		f[name] = normalize(lang, in[name])
+		f[name] = normalize(lang, name, in[name])
 	}
 	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
 		for prefix, table := range map[string]string{"exp": "experience", "skill": "skills"} {
@@ -166,9 +173,13 @@ func (c content) saveDraft(ctx context.Context, entry, lang string, in fields) e
 				return errUnknown
 			}
 		}
-		if kind, id, ok := workOf(entry); ok {
+		if kind, id, ok := pageOf(entry); ok {
 			// The lock keeps a delete from leaving this draft behind without its record.
-			err := tx.QueryRow(ctx, `SELECT 1 FROM works WHERE id = $1 AND kind = $2 FOR KEY SHARE`, id, kind).Scan(new(int))
+			q, args := `SELECT 1 FROM works WHERE id = $1 AND kind = $2 FOR KEY SHARE`, []any{id, kind}
+			if kind == "note" {
+				q, args = `SELECT 1 FROM notes WHERE id = $1 FOR KEY SHARE`, []any{id}
+			}
+			err := tx.QueryRow(ctx, q, args...).Scan(new(int))
 			if errors.Is(err, pgx.ErrNoRows) {
 				return errUnknown
 			}
@@ -209,9 +220,8 @@ func (c content) draft(ctx context.Context, entry, lang string) (fields, transla
 	}
 }
 
-// publish puts the newest version on the site, only if it is filled in: of lang alone for a Case or Project,
+// publish puts the newest version on the site, only if it is filled in: of lang alone for a Case, Project or Note,
 // of every language at once for the rest, where lang is ignored.
-// shortcut: Notes will publish one language too; add them to workOf-style one-language entries when they arrive.
 func (c content) publish(ctx context.Context, entry, lang string) error {
 	if err := c.ownerOnly(); err != nil {
 		return err
@@ -221,7 +231,7 @@ func (c content) publish(ctx context.Context, entry, lang string) error {
 		return errUnknown
 	}
 	targets := langs
-	if _, _, one := workOf(entry); one {
+	if _, _, one := pageOf(entry); one {
 		if !slices.Contains(langs, lang) {
 			return errUnknown
 		}
@@ -315,7 +325,7 @@ func (c content) publishDraft(ctx context.Context, entry, lang string, id int64)
 		if slices.ContainsFunc(names, func(n string) bool { return f[n] == "" }) {
 			return incompleteError{[]string{lang}}
 		}
-		if _, _, one := workOf(entry); !one {
+		if _, _, one := pageOf(entry); !one {
 			var others int
 			if err := tx.QueryRow(ctx, `SELECT count(*) FROM translations WHERE entry = $1 AND lang <> $2 AND published_version IS NOT NULL`,
 				entry, lang).Scan(&others); err != nil {
@@ -589,7 +599,7 @@ func (c content) addWork(ctx context.Context, kind, slug string) (string, error)
 	if err := c.ownerOnly(); err != nil {
 		return "", err
 	}
-	if _, ok := workFields[kind]; !ok {
+	if kind != "case" && kind != "project" {
 		return "", errUnknown
 	}
 	slug, err := cleanSlug(slug)
@@ -654,12 +664,12 @@ func (c content) setSlug(ctx context.Context, id int64, slug string) error {
 	})
 }
 
-// unpublish takes one Translation of a Case or Project off the site; its versions stay, and publishing brings it back.
+// unpublish takes one Translation of a Case, Project or Note off the site; its versions stay, and publishing brings it back.
 func (c content) unpublish(ctx context.Context, entry, lang string) error {
 	if err := c.ownerOnly(); err != nil {
 		return err
 	}
-	if _, _, ok := workOf(entry); !ok || !known(entry, lang) {
+	if _, _, ok := pageOf(entry); !ok || !known(entry, lang) {
 		return errUnknown
 	}
 	_, err := c.pool.Exec(ctx, `UPDATE translations SET published_version = NULL WHERE entry = $1 AND lang = $2`, entry, lang)
@@ -680,18 +690,22 @@ func (c content) deleteWork(ctx context.Context, id int64) error {
 		if err != nil {
 			return err
 		}
-		entry := work{ID: id, Kind: kind}.Entry()
-		for _, q := range []string{
-			`UPDATE translations SET published_version = NULL WHERE entry = $1`,
-			`DELETE FROM versions WHERE entry = $1`,
-			`DELETE FROM translations WHERE entry = $1`,
-		} {
-			if _, err := tx.Exec(ctx, q, entry); err != nil {
-				return err
-			}
-		}
-		return nil
+		return deleteTexts(ctx, tx, work{ID: id, Kind: kind}.Entry())
 	})
+}
+
+// deleteTexts removes every Translation and version of the entry.
+func deleteTexts(ctx context.Context, tx pgx.Tx, entry string) error {
+	for _, q := range []string{
+		`UPDATE translations SET published_version = NULL WHERE entry = $1`,
+		`DELETE FROM versions WHERE entry = $1`,
+		`DELETE FROM translations WHERE entry = $1`,
+	} {
+		if _, err := tx.Exec(ctx, q, entry); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // works lists every Case and Project in order with its newest RU text.
@@ -706,8 +720,12 @@ func (c content) works(ctx context.Context) ([]work, error) {
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[work])
 }
 
-// slugOf returns the record's current address.
-func (c content) slugOf(ctx context.Context, id int64) (string, error) {
+// slugOf returns the current address of a Case, Project or Note.
+func (c content) slugOf(ctx context.Context, kind string, id int64) (string, error) {
+	if kind == "note" {
+		n, err := c.note(ctx, id)
+		return n.Slug, err
+	}
 	var slug string
 	err := c.pool.QueryRow(ctx, `SELECT slug FROM works WHERE id = $1`, id).Scan(&slug)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -716,15 +734,21 @@ func (c content) slugOf(ctx context.Context, id int64) (string, error) {
 	return slug, err
 }
 
-// findWork returns the entry and current address of the record a Case or Project address points at,
+// findPage returns the entry and current address of the record a Case, Project or Note address points at,
 // the old address of a record included. errUnknown if none.
-func (c content) findWork(ctx context.Context, kind, slug string) (entry, current string, err error) {
+func (c content) findPage(ctx context.Context, kind, slug string) (entry, current string, err error) {
 	var id int64
-	err = c.pool.QueryRow(ctx, `
+	q, args := `
 		SELECT id, slug FROM works WHERE kind = $1 AND slug = $2
 		UNION ALL
-		SELECT w.id, w.slug FROM work_redirects r JOIN works w ON w.id = r.work_id WHERE r.kind = $1 AND r.slug = $2`,
-		kind, slug).Scan(&id, &current)
+		SELECT w.id, w.slug FROM work_redirects r JOIN works w ON w.id = r.work_id WHERE r.kind = $1 AND r.slug = $2`, []any{kind, slug}
+	if kind == "note" {
+		q, args = `
+		SELECT id, slug FROM notes WHERE slug = $1
+		UNION ALL
+		SELECT n.id, n.slug FROM note_redirects r JOIN notes n ON n.id = r.note_id WHERE r.slug = $1`, []any{slug}
+	}
+	err = c.pool.QueryRow(ctx, q, args...).Scan(&id, &current)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", "", errUnknown
 	}

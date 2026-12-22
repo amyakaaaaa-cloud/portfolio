@@ -255,6 +255,7 @@ var adminPages = template.Must(template.New("").Parse(`
 <p><a href="/admin/hero/ru">Герой</a></p>
 <p><a href="/admin/experience">Опыт и Путь</a></p>
 <p><a href="/admin/works">Кейсы и Проекты</a></p>
+<p><a href="/admin/notes">Заметки</a></p>
 <p><a href="/admin/skills">Навыки</a></p>
 <p><a href="/admin/principles/ru">Принципы</a></p>
 <p><a href="/admin/contacts/ru">Контакты</a></p>

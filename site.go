@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const langCookie = "lang"
@@ -40,7 +41,8 @@ func preferredLang(header string) string {
 var sitePages = template.Must(template.New("").Funcs(siteFuncs).Parse(`
 {{define "top"}}<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">{{if .Preview}}<meta name="robots" content="noindex">{{end}}<title>{{.Title}}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">{{if .NoIndex}}<meta name="robots" content="noindex">{{end}}<title>{{.Title}}</title>
+<link rel="alternate" type="application/rss+xml" href="/{{.Lang}}/blog/rss.xml">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <style>
 :root{--bg:#e4e4e2;--ink:#0b0b0b;--muted:#565654;--rule:#b9b9b6;--accent:#c4230f;color-scheme:light}
@@ -55,7 +57,7 @@ header a{text-decoration:none}header a:hover{text-decoration:underline}
 header button{font:inherit;color:inherit;background:none;border:1px solid var(--rule);border-radius:999px;padding:2px 14px;cursor:pointer}
 [id]{scroll-margin-top:80px}
 .portrait{display:block;width:min(320px,60vw);margin:32px 0;fill:var(--muted)}
-main>section{padding:0 5vw}
+main>section,main>article{padding:0 5vw}
 .btn{display:inline-block;padding:10px 20px;border:1px solid var(--ink);text-decoration:none}
 .btn:first-child{background:var(--accent);border-color:var(--accent);color:var(--bg)}
 header [aria-current]{color:var(--accent)}
@@ -80,6 +82,8 @@ main>section.contacts{padding:14vh 5vw;background:var(--accent);color:var(--bg)}
 .works.pick li:not(.lit){opacity:.4}
 .works .lit{border-top-color:var(--accent)}.works .lit h3{color:var(--accent)}
 .mark,.off,dt{color:var(--muted)}
+.notes{list-style:none;padding:0}.notes li{padding:16px 0;border-top:1px solid var(--rule)}
+.note{max-width:72ch}.note img{max-width:100%;height:auto}.note pre,.note table{display:block;overflow-x:auto}
 .work{max-width:72ch}.work p{white-space:pre-line}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}dd{margin:0}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -110,11 +114,36 @@ const t=dark()?"light":"dark";d.dataset.theme=t;b.setAttribute("aria-pressed",t=
 </article></main>
 {{template "bottom" .}}{{end}}
 
+{{define "tags"}}{{range .Tags}} <a href="/{{$.Lang}}/blog/tag/{{.}}" rel="tag">#{{.}}</a>{{end}}{{end}}
+
+{{define "notes"}}<ol class="notes">
+{{range .Notes}}<li><time class="mark" datetime="{{.Day.Format "2006-01-02"}}">{{.Day.Format $.Labels.DayFormat}}</time> <a href="/{{$.Lang}}/blog/{{.Slug}}">{{.Text.title}}</a></li>
+{{end}}</ol>{{end}}
+
+{{define "note"}}{{template "top" .}}
+<header><nav class="menu" aria-label="{{.Labels.Menu}}"><a href="/{{.Lang}}/">Amir Yusupov</a><a href="/{{.Lang}}/blog/">{{.Labels.Blog}}</a></nav>
+{{template "switch" .}}
+<main><article class="note">
+<h1>{{.Text.title}}</h1>
+<p class="mark"><time datetime="{{.Day.Format "2006-01-02"}}">{{.Day.Format .Labels.DayFormat}}</time>{{template "tags" .}}</p>
+{{markdown .Text.body}}
+</article></main>
+{{template "bottom" .}}{{end}}
+
+{{define "blog"}}{{template "top" .}}
+<header><nav class="menu" aria-label="{{.Labels.Menu}}"><a href="/{{.Lang}}/">Amir Yusupov</a>{{if .Blog}}<a href="/{{.Lang}}/blog/"{{if not .Tag}} aria-current="page"{{end}}>{{.Labels.Blog}}</a>{{end}}</nav>
+{{template "switch" .}}
+<main><section><h1>{{if .Tag}}#{{.Tag}}{{else}}{{.Labels.Blog}}{{end}}</h1>
+{{if .Notes}}{{template "notes" .}}{{else}}<p>{{.Labels.NoNotes}}</p>{{end}}
+<p><a href="/{{.Lang}}/blog/rss.xml">RSS</a></p></section></main>
+{{template "bottom" .}}{{end}}
+
 {{define "home"}}{{template "top" .}}
 <header><nav class="menu" aria-label="{{.Labels.Menu}}">
 {{- if .Path}}<a href="#path">{{.Labels.Path}}</a>{{end -}}
 {{- if or .Works .Skills}}<a href="#works">{{.Labels.Works}}</a>{{end -}}
 {{- if .Principles}}<a href="#principles">{{.Labels.Principles}}</a>{{end -}}
+{{- if .Notes}}<a href="/{{.Lang}}/blog/">{{.Labels.Blog}}</a>{{end -}}
 {{- if .Contacts}}<a href="#contacts">{{.Labels.Contacts}}</a>{{end -}}
 </nav>{{template "switch" .}}
 <main>
@@ -148,6 +177,8 @@ st.textContent=names.length?st.dataset.label+": "+names.join(", "):""})}</script
 <li><h3>{{.title2}}</h3><p>{{.text2}}</p></li>
 <li><h3>{{.title3}}</h3><p>{{.text3}}</p></li>
 </ol></section>{{end}}
+{{if .Notes}}<section id="notes"><h2>{{.Labels.LastNotes}}</h2>{{template "notes" .}}
+<p><a href="/{{.Lang}}/blog/">{{.Labels.AllNotes}}</a></p></section>{{end}}
 {{with .Contacts}}<section class="contacts" id="contacts"><h2>{{$.Labels.Contacts}}</h2>
 {{if $.Open}}<p class="offers">{{$.Labels.Open}}</p>{{end}}
 <p>{{.text}}</p>
@@ -174,7 +205,8 @@ var siteFuncs = template.FuncMap{
 		}, phone)
 	},
 	// web adds https:// to a link typed without a scheme, so it does not turn into a path on this site.
-	"web": web,
+	"web":      web,
+	"markdown": func(src string) (template.HTML, error) { return renderMarkdown(src, "") },
 	// card hands the facts template a record of the Home panel.
 	"card": func(l labels, f fields) any {
 		return struct {
@@ -201,6 +233,8 @@ type labels struct {
 	Contact, Resume, Path, Principles, Contacts, Open, Menu, Theme, Email, Phone string
 	Works, Personal, ForWork, More, NoTranslation, Role, Years, Stack, Status    string
 	Task, Actions, Result, Why, Features, Design, Skills, UsedIn                 string
+	Blog, LastNotes, AllNotes, NoNotes                                           string
+	DayFormat                                                                    string // a time layout
 }
 
 var siteLabels = map[string]labels{
@@ -209,19 +243,22 @@ var siteLabels = map[string]labels{
 		Works: "Проекты и кейсы", Personal: "Личное", ForWork: "Для работы", More: "Подробнее", NoTranslation: "нет перевода",
 		Role: "Роль", Years: "Годы", Stack: "Стек", Status: "Статус",
 		Task: "Задача", Actions: "Действия", Result: "Результат", Why: "Зачем сделал", Features: "Что умеет", Design: "Как устроен",
-		Skills: "Навыки: нажмите, чтобы увидеть, где применял", UsedIn: "Применял здесь"},
+		Skills: "Навыки: нажмите, чтобы увидеть, где применял", UsedIn: "Применял здесь",
+		Blog: "Заметки", LastNotes: "Последние заметки", AllNotes: "Все заметки", NoNotes: "Заметок пока нет.", DayFormat: "02.01.2006"},
 	"en": {Contact: "Contact", Resume: "Résumé PDF", Path: "Path", Principles: "Principles", Contacts: "Contacts",
 		Open: "Open to offers", Menu: "Sections", Theme: "Theme", Email: "Email", Phone: "Phone",
 		Works: "Projects and cases", Personal: "Personal", ForWork: "For work", More: "Read more", NoTranslation: "no translation",
 		Role: "Role", Years: "Years", Stack: "Stack", Status: "Status",
 		Task: "Task", Actions: "Actions", Result: "Result", Why: "Why I built it", Features: "What it does", Design: "How it works",
-		Skills: "Skills: press one to see where I used it", UsedIn: "Used in"},
+		Skills: "Skills: press one to see where I used it", UsedIn: "Used in",
+		Blog: "Notes", LastNotes: "Latest notes", AllNotes: "All notes", NoNotes: "No notes yet.", DayFormat: "Jan 2, 2006"},
 	"uz": {Contact: "Boğlanish", Resume: "Rezyume PDF", Path: "Yöl", Principles: "Tamoyillar", Contacts: "Kontaktlar",
 		Open: "Takliflarga oçiq", Menu: "Bölimlar", Theme: "Mavzu", Email: "Poçta", Phone: "Telefon",
 		Works: "Loyihalar va keyslar", Personal: "Şaxsiy", ForWork: "Iş uçun", More: "Batafsil", NoTranslation: "tarjima yöq",
 		Role: "Rol", Years: "Yillar", Stack: "Stek", Status: "Holat",
 		Task: "Vazifa", Actions: "Harakatlar", Result: "Natija", Why: "Nega qildim", Features: "Nima qila oladi", Design: "Qanday tuzilgan",
-		Skills: "Könikmalar: qayerda qöllaganimni köriş uçun bosing", UsedIn: "Qöllangan joylar"},
+		Skills: "Könikmalar: qayerda qöllaganimni köriş uçun bosing", UsedIn: "Qöllangan joylar",
+		Blog: "Qaydlar", LastNotes: "Söngi qaydlar", AllNotes: "Barça qaydlar", NoNotes: "Hozirça qaydlar yöq.", DayFormat: "02.01.2006"},
 }
 
 // langLink is one language in the header switcher; Missing: no Translation, shown inactive.
@@ -245,23 +282,34 @@ type homePage struct {
 	Works       []workCard    // Cases and Projects published in this language, in the owner's order
 	Skills      []skillButton // published Skills used in at least one record of Works
 	Principles  fields        // nil until published
+	Notes       []note        // the three latest published in this language
 	Contacts    fields        // nil until published
 	Open        bool          // the Плашка «Открыт к предложениям» is on
-	Preview     bool          // a draft shown to the owner, kept out of search
+	NoIndex     bool          // a draft shown to the owner, kept out of search
 }
 
-// workPage is the page of one Case or Project in one language.
-type workPage struct {
+// recordPage is the page of one Case, Project or Note in one language.
+type recordPage struct {
 	Lang, Title, Kind string
 	Switch            []langLink
 	Labels            labels
-	Text              fields // nil: no Translation in this language, the page is a 404
-	Preview           bool
+	Text              fields    // nil: no Translation in this language, the page is a 404
+	Day               time.Time // of a Note
+	Tags              []string  // of a Note
+	NoIndex           bool
+}
+
+// Template names the template of the page.
+func (p recordPage) Template() string {
+	if p.Kind == "note" {
+		return "note"
+	}
+	return "work"
 }
 
 // home gathers the Home page in lang from published Content; the entry named by draft shows its newest version instead.
 func home(ctx context.Context, c content, lang, draft string) (homePage, error) {
-	p := homePage{Lang: lang, Title: "Amir Yusupov", Labels: siteLabels[lang], Preview: draft != ""}
+	p := homePage{Lang: lang, Title: "Amir Yusupov", Labels: siteLabels[lang], NoIndex: draft != ""}
 	for _, l := range langs {
 		p.Switch = append(p.Switch, langLink{Lang: l, Href: "/lang/" + l})
 	}
@@ -288,6 +336,10 @@ func home(ctx context.Context, c content, lang, draft string) (homePage, error) 
 	if p.Works, err = c.publishedWorks(ctx, lang); err != nil {
 		return p, err
 	}
+	if p.Notes, err = c.publishedNotes(ctx, lang, ""); err != nil {
+		return p, err
+	}
+	p.Notes = p.Notes[:min(3, len(p.Notes))]
 	skills, err := c.skills(ctx)
 	if err != nil {
 		return p, err
@@ -330,10 +382,10 @@ func home(ctx context.Context, c content, lang, draft string) (homePage, error) 
 	return p, err
 }
 
-// buildWork gathers the page of a Case or Project in lang; preview shows the newest versions instead of the published ones.
-func buildWork(ctx context.Context, c content, lang, entry, slug string, preview bool) (workPage, error) {
-	kind, _, _ := workOf(entry)
-	p := workPage{Lang: lang, Kind: kind, Labels: siteLabels[lang], Preview: preview}
+// buildPage gathers the page of a Case, Project or Note in lang; preview shows the newest versions instead of the published ones.
+func buildPage(ctx context.Context, c content, lang, entry, slug string, preview bool) (recordPage, error) {
+	kind, id, _ := pageOf(entry)
+	p := recordPage{Lang: lang, Kind: kind, Labels: siteLabels[lang], NoIndex: preview}
 	for _, l := range langs {
 		f, err := c.published(ctx, entry, l)
 		if preview && err == nil {
@@ -349,7 +401,14 @@ func buildWork(ctx context.Context, c content, lang, entry, slug string, preview
 			p.Text = f
 		}
 		// The switcher stays on this page in the other language and remembers the choice.
-		p.Switch = append(p.Switch, langLink{Lang: l, Href: "/lang/" + l + "?next=" + workPath(l, kind, slug), Missing: f == nil})
+		p.Switch = append(p.Switch, langLink{Lang: l, Href: "/lang/" + l + "?next=" + pagePath(l, kind, slug), Missing: f == nil})
+	}
+	if kind == "note" {
+		n, err := c.note(ctx, id)
+		if err != nil {
+			return p, err
+		}
+		p.Day, p.Tags = n.Day, n.Tags
 	}
 	p.Title = p.Text["title"] + " — Amir Yusupov"
 	return p, nil
@@ -399,21 +458,22 @@ func siteHandler(mux *http.ServeMux, c content) {
 			}
 			renderSite(w, "home", p)
 		})
-		for kind := range workFields {
-			mux.HandleFunc("GET "+workPath(lang, kind, "{slug}"), func(w http.ResponseWriter, r *http.Request) {
+		blogRoutes(mux, c, lang)
+		for kind := range pageFields {
+			mux.HandleFunc("GET "+pagePath(lang, kind, "{slug}"), func(w http.ResponseWriter, r *http.Request) {
 				slug := r.PathValue("slug")
-				entry, current, err := c.findWork(r.Context(), kind, slug)
+				entry, current, err := c.findPage(r.Context(), kind, slug)
 				if errors.Is(err, errUnknown) {
 					http.NotFound(w, r)
 					return
 				}
 				if err == nil && current != slug {
-					http.Redirect(w, r, workPath(lang, kind, current), http.StatusMovedPermanently)
+					http.Redirect(w, r, pagePath(lang, kind, current), http.StatusMovedPermanently)
 					return
 				}
-				var p workPage
+				var p recordPage
 				if err == nil {
-					p, err = buildWork(r.Context(), c, lang, entry, current, false)
+					p, err = buildPage(r.Context(), c, lang, entry, current, false)
 				}
 				if err != nil {
 					log.Printf("%s %s %s: %v", kind, slug, lang, err)
@@ -424,11 +484,16 @@ func siteHandler(mux *http.ServeMux, c content) {
 					http.NotFound(w, r)
 					return
 				}
-				renderSite(w, "work", p)
+				renderSite(w, p.Template(), p)
 			})
 		}
 	}
 }
 
-// workPath is the address of a Case or Project page in lang.
-func workPath(lang, kind, slug string) string { return "/" + lang + "/" + kind + "s/" + slug }
+// pagePath is the address of a Case, Project or Note page in lang.
+func pagePath(lang, kind, slug string) string {
+	if kind == "note" {
+		return "/" + lang + "/blog/" + slug
+	}
+	return "/" + lang + "/" + kind + "s/" + slug
+}
