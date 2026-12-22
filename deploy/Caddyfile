@@ -1,0 +1,14 @@
+amiryusupov.uz {
+	encode zstd gzip
+	reverse_proxy portfolio-site:8080
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+}
+
+# Listed explicitly: the automatic redirect from http answers 308, not 301.
+http://amiryusupov.uz, http://www.amiryusupov.uz, https://www.amiryusupov.uz {
+	redir https://amiryusupov.uz{uri} 301
+}
