@@ -56,7 +56,7 @@ func agentAPI(a auth, c content) http.Handler {
 			log.Printf("agent read %s %s: %v", entry, lang, err)
 			apiError(w, http.StatusInternalServerError, "internal error")
 		default:
-			if st != statusDraft && st != statusEdited {
+			if st == statusNone || st == statusOnSite { // a withdrawn text goes as the draft: the agent has no other way to read it
 				draft = nil
 			}
 			writeJSON(w, http.StatusOK, agentText{entry, lang, fieldNames(entry), string(st), pub, draft})

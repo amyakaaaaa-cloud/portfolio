@@ -403,6 +403,7 @@ var _ = template.Must(adminPages.Parse(`
 <label>3–4 тега латиницей через запятую <input name="tags" required placeholder="agents, tonyos, support"></label> <button>Добавить</button></p></form>
 {{with .Notes}}<ol>{{range .}}<li id="note-{{.ID}}">
 <p><a href="/admin/{{.Entry}}/ru">{{or .Text.title "Без текста"}}</a> — /blog/{{.Slug}}</p>
+{{template "statuses" $.Statuses.Of .Entry}}
 <form method="post" action="/admin/notes/{{.ID}}/settings"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label>Адрес <input name="slug" value="{{.Slug}}" required pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
 <label>Дата <input type="date" name="day" value="{{.Day.Format "2006-01-02"}}" required></label>
@@ -417,18 +418,23 @@ var _ = template.Must(adminPages.Parse(`
 type notesList struct {
 	CSRF, Error, Today string
 	Notes              []note
+	Statuses           statuses
 }
 
 // noteRoutes serves the Notes list in the admin; the texts are edited in the Editor.
 func noteRoutes(mux *http.ServeMux, a auth, c content) {
 	list := func(w http.ResponseWriter, r *http.Request, status int, csrf, problem string) {
 		notes, err := c.notes(r.Context())
+		var st statuses
+		if err == nil {
+			st, err = c.statuses(r.Context())
+		}
 		if err != nil {
 			log.Printf("notes: %v", err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		render(w, status, "notes", notesList{CSRF: csrf, Error: problem, Today: now().Format(time.DateOnly), Notes: notes})
+		render(w, status, "notes", notesList{CSRF: csrf, Error: problem, Today: now().Format(time.DateOnly), Notes: notes, Statuses: st})
 	}
 	// done answers a change of the list: back to the page, or the list with the problem.
 	done := func(w http.ResponseWriter, r *http.Request, csrf, back string, err error) {
