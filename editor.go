@@ -12,7 +12,7 @@ import (
 
 var _ = template.Must(adminPages.Parse(`
 {{define "entry"}}{{template "head" (print .Title " — " .LangUpper)}}
-<p><a href="/admin/">Админка</a>{{if .Experience}} · <a href="/admin/experience">Опыт</a>{{end}}{{if .Work}} · <a href="/admin/works">Кейсы и Проекты</a>{{end}}{{if .Note}} · <a href="/admin/notes">Заметки</a>{{end}}{{if .Skill}} · <a href="/admin/skills">Навыки</a>{{end}}{{if .Alone}} · <a href="/admin/images">Картинки</a>{{end}}</p>
+<p><a href="/admin/">Админка</a>{{if .Experience}} · <a href="/admin/experience">Опыт</a>{{end}}{{if .Work}} · <a href="/admin/works">Кейсы и Проекты</a>{{end}}{{if .Note}} · <a href="/admin/notes">Заметки</a>{{end}}{{if .Skill}} · <a href="/admin/skills">Навыки</a>{{end}}{{if .Pictures}} · <a href="/admin/images">Картинки</a>{{end}}</p>
 <h1>{{.Title}} — {{.LangUpper}}</h1>
 <nav>{{range .Langs}} <a href="/admin/{{$.Entry}}/{{.}}"{{if eq . $.Lang}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
@@ -114,6 +114,9 @@ func noAltProblem(lang string) string {
 	return "Не опубликовано: впишите описание каждой картинки на " + strings.ToUpper(lang) + " в квадратные скобки: ![что на картинке](адрес)."
 }
 
+// ownOGProblem tells the owner what the field "og" takes.
+const ownOGProblem = "Не опубликовано: в поле «Своя OG-картинка» нужен код картинки со страницы «Картинки» или пустота. Проверьте каждый язык, который публикуете."
+
 // field is one input of the entry editor.
 type field struct {
 	Name, Label, Value string
@@ -124,6 +127,7 @@ type entryEditor struct {
 	Entry, Title, Lang, LangUpper, CSRF, Error string
 	Experience, Work, Note, Skill, OnSite      bool
 	Alone                                      bool // each language publishes by itself
+	Pictures                                   bool // some field takes an uploaded picture
 	Status                                     translationStatus
 	Langs                                      []string
 	Fields                                     []field
@@ -168,6 +172,7 @@ var fieldLabels = map[string]string{
 	"summary": "Описание для панели на Главной", "task": "Задача", "actions": "Действия", "result": "Результат",
 	"why": "Зачем сделал", "features": "Что умеет", "design": "Как устроен", "skill": "Навык",
 	"body": "Текст, Markdown; картинка: ![описание](адрес)", "images": "Картинки, можно без них: ![описание](адрес), каждая с новой строки",
+	"og": "Своя OG-картинка для соцсетей, лучше 1200×630: код со страницы «Картинки»; пусто — сайт нарисует из заголовка",
 }
 
 // longFields are paragraphs in the editor besides the text… ones.
@@ -203,7 +208,7 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 		kind, _, alone := pageOf(entry)
 		_, isSkill := skillID(entry)
 		p := entryEditor{Entry: entry, Title: entryTitle(entry), Lang: lang, LangUpper: strings.ToUpper(lang), CSRF: csrf, Error: problem,
-			Experience: isExp, Work: alone && kind != "note", Note: kind == "note", Alone: alone, Skill: isSkill, OnSite: st == statusOnSite || st == statusEdited, Status: st, Langs: langs}
+			Experience: isExp, Work: alone && kind != "note", Note: kind == "note", Alone: alone, Pictures: slices.Contains(fieldNames(entry), "og"), Skill: isSkill, OnSite: st == statusOnSite || st == statusEdited, Status: st, Langs: langs}
 		names, _ := fieldsOf(entry)
 		for _, n := range names {
 			p.Fields = append(p.Fields, field{n, fieldLabels[n], draft[n], strings.HasPrefix(n, "text") || longFields[n]})
@@ -260,6 +265,8 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf, "Не опубликовано: заполните все поля "+strings.ToUpper(lang)+".")
 		case errors.Is(err, errNoAlt):
 			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf, noAltProblem(lang))
+		case errors.Is(err, errOwnOG):
+			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf, ownOGProblem)
 		case errors.As(err, &incomplete):
 			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf,
 				"Не опубликовано: нужны все поля на RU, EN и UZ. Не заполнено: "+strings.ToUpper(strings.Join(incomplete.langs, ", "))+".")
@@ -549,6 +556,8 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			queue(w, r, http.StatusUnprocessableEntity, csrf, "Не опубликовано: заполните все поля "+strings.ToUpper(lang)+".")
 		case errors.Is(err, errNoAlt):
 			queue(w, r, http.StatusUnprocessableEntity, csrf, noAltProblem(lang))
+		case errors.Is(err, errOwnOG):
+			queue(w, r, http.StatusUnprocessableEntity, csrf, ownOGProblem)
 		case err != nil:
 			log.Printf("review %s %s: %v", entry, lang, err)
 			http.Error(w, "internal error", http.StatusInternalServerError)

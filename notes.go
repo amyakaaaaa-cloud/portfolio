@@ -262,7 +262,8 @@ type blogPage struct {
 	Switch           []langLink
 	Labels           labels
 	Notes            []note
-	Blog             bool // the menu leads to the blog: the language has Notes
+	Blog             bool   // the menu leads to the blog: the language has Notes
+	OG               string // the address of the OG picture
 	NoIndex          bool
 }
 
@@ -275,7 +276,8 @@ func blog(ctx context.Context, c content, lang, tag string) (blogPage, error) {
 		path += "tag/" + tag
 		p.Title = "#" + tag
 	}
-	p.Title += " — Amir Yusupov"
+	p.Title += " — " + siteName
+	p.OG = ogAddress("blog", lang, fields{"title": p.Labels.Blog})
 	for _, l := range langs {
 		notes, err := c.publishedNotes(ctx, l, tag)
 		if err != nil {
@@ -320,7 +322,7 @@ type rssFeed struct {
 
 // feed is the RSS of lang with the full text of every published Note.
 func feed(ctx context.Context, c content, lang string) ([]byte, error) {
-	title := siteLabels[lang].Blog + " — Amir Yusupov"
+	title := siteLabels[lang].Blog + " — " + siteName
 	f := rssFeed{Version: "2.0", Title: title, Description: title, Link: siteOrigin + "/" + lang + "/blog/", Language: lang}
 	notes, err := c.publishedNotes(ctx, lang, "")
 	if err != nil {

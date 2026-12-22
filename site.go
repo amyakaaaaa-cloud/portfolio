@@ -42,7 +42,8 @@ var sitePages = template.Must(template.New("").Funcs(siteFuncs).Parse(`
 {{define "top"}}<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">{{if .NoIndex}}<meta name="robots" content="noindex">{{end}}<title>{{.Title}}</title>
-<link rel="alternate" type="application/rss+xml" href="/{{.Lang}}/blog/rss.xml">
+{{with .OG}}<meta property="og:image" content="{{.}}">
+{{end}}<link rel="alternate" type="application/rss+xml" href="/{{.Lang}}/blog/rss.xml">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <style>
 :root{--bg:#e4e4e2;--ink:#0b0b0b;--muted:#565654;--rule:#b9b9b6;--accent:#c4230f;color-scheme:light}
@@ -287,6 +288,7 @@ type homePage struct {
 	Notes       []note        // the three latest published in this language
 	Contacts    fields        // nil until published
 	Open        bool          // the Плашка «Открыт к предложениям» is on
+	OG          string        // the address of the OG picture, empty until the Hero is published and in a preview
 	NoIndex     bool          // a draft shown to the owner, kept out of search
 }
 
@@ -298,6 +300,7 @@ type recordPage struct {
 	Text              fields    // nil: no Translation in this language, the page is a 404
 	Day               time.Time // of a Note
 	Tags              []string  // of a Note
+	OG                string    // the address of the OG picture, empty in a preview
 	NoIndex           bool
 }
 
@@ -311,7 +314,7 @@ func (p recordPage) Template() string {
 
 // home gathers the Home page in lang from published Content; the entry named by draft shows its newest version instead.
 func home(ctx context.Context, c content, lang, draft string) (homePage, error) {
-	p := homePage{Lang: lang, Title: "Amir Yusupov", Labels: siteLabels[lang], NoIndex: draft != ""}
+	p := homePage{Lang: lang, Title: siteName, Labels: siteLabels[lang], NoIndex: draft != ""}
 	for _, l := range langs {
 		p.Switch = append(p.Switch, langLink{Lang: l, Href: "/lang/" + l})
 	}
@@ -328,6 +331,9 @@ func home(ctx context.Context, c content, lang, draft string) (homePage, error) 
 	var err error
 	if p.Hero, err = text("hero"); err != nil {
 		return p, err
+	}
+	if draft == "" && p.Hero != nil {
+		p.OG = ogAddress("hero", lang, p.Hero)
 	}
 	if p.Principles, err = text("principles"); err != nil {
 		return p, err
@@ -412,7 +418,10 @@ func buildPage(ctx context.Context, c content, lang, entry, slug string, preview
 		}
 		p.Day, p.Tags = n.Day, n.Tags
 	}
-	p.Title = p.Text["title"] + " — Amir Yusupov"
+	p.Title = p.Text["title"] + " — " + siteName
+	if !preview {
+		p.OG = ogAddress(entry, lang, p.Text)
+	}
 	return p, nil
 }
 
@@ -449,6 +458,7 @@ func siteHandler(mux *http.ServeMux, c content) {
 		}
 		http.Redirect(w, r, next, http.StatusFound)
 	})
+	mux.HandleFunc("GET /og/{lang}/{name}", ogHandler(c))
 	for _, lang := range langs {
 		// Each language page shows itself as it is, whatever the cookie or browser says.
 		mux.HandleFunc("GET /"+lang+"/{$}", func(w http.ResponseWriter, r *http.Request) {
