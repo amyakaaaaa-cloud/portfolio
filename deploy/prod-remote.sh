@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Server half of prod.ps1, runs as root: prod-remote.sh <image tag>
-# Dump, migrations, new image, /healthz check; on failure the previous image and config come back.
+# Backup, migrations, new image, /healthz check; on failure the previous image and config come back.
 set -Eeuo pipefail
 
 export SITE_TAG="${1:?usage: prod-remote.sh <image tag>}" # wins over .env, which keeps the last good tag
@@ -26,7 +26,12 @@ healthy() {
 }
 
 # Written in place: a new inode would stay invisible to the running Caddy.
-config_from() { cat "$1/compose.yaml" >compose.yaml && cat "$1/Caddyfile" >Caddyfile; }
+config_from() {
+    local f
+    for f in compose.yaml Caddyfile backup.sh; do
+        [ ! -f "$1/$f" ] || cat "$1/$f" >"$f" || return 1
+    done
+}
 
 start() {
     docker compose up -d --wait || return 1
@@ -37,7 +42,10 @@ start() {
 }
 
 release() {
+    # The backup runs next to the old database container, before a new PostgreSQL image replaces it.
     config_from "$src" \
+        && { [ -n "$old" ] || docker compose up -d --wait db; } \
+        && docker compose run --rm -T --no-deps backup once \
         && docker compose up -d --wait db \
         && docker compose run --rm -T site migrate \
         && start
@@ -52,25 +60,20 @@ grep -q '^POSTGRES_PASSWORD=' .env \
 old="$(sed -n 's/^SITE_TAG=//p' .env)"
 
 if [ -n "$old" ]; then
-    config_from last-good # the dump comes before a new PostgreSQL image too
+    config_from last-good
     docker compose up -d --wait db
-    install -d -m 700 backups
-    dump="backups/pre-deploy-$(date -u +%Y%m%d-%H%M%S).dump"
-    (umask 077 && docker compose exec -T db pg_dump -U site -Fc site >"$dump.tmp")
-    mv "$dump.tmp" "$dump"
-    echo "dump: $app/$dump"
 else
     echo "first deploy: nothing to roll back to"
 fi
 
 if release; then
-    mkdir -p last-good && cp compose.yaml Caddyfile last-good/
+    mkdir -p last-good && cp compose.yaml Caddyfile backup.sh last-good/
     sed -i '/^SITE_TAG=/d' .env && echo "SITE_TAG=$SITE_TAG" >>.env
     echo "DEPLOY_OK $SITE_TAG"
     exit 0
 fi
 
-docker compose logs --no-color --tail 60 site db || true
+docker compose logs --no-color --tail 60 site db backup || true
 if [ -z "$old" ]; then
     echo "DEPLOY_FAILED $SITE_TAG, there is no previous image" >&2
     exit 1
