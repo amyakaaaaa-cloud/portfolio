@@ -10,7 +10,7 @@
 powershell -ExecutionPolicy Bypass -File deploy/prod.ps1 deploy
 ```
 
-Порядок: образ скачан → дамп в `/opt/portfolio/backups/pre-deploy-*.dump` → миграции → новый образ → `/healthz`. Если миграции или проверка не прошли, возвращаются прежние образ, `compose.yaml` и `Caddyfile`, команда завершается ошибкой. База при этом не откатывается: миграции только добавляют. Из дампа её восстанавливают вручную (ниже), правки после дампа пропадут. Сайт недоступен несколько секунд.
+Порядок: образ скачан → дамп в `/opt/portfolio/backups/pre-deploy-*.dump` → миграции → новый образ → `/healthz`. Если миграции или проверка не прошли, возвращаются прежние образ, `compose.yaml` и `Caddyfile`, команда завершается ошибкой. База при этом не откатывается: миграции только добавляют. Из дампа её восстанавливают вручную (ниже), правки после дампа пропадут. Сайт недоступен несколько секунд. Обрыв связи выкатку не прерывает, её вывод — в `/opt/portfolio/deploy.log`.
 
 Адрес сервера и ключ в публичный репозиторий не пишем, один раз на компьютере:
 
@@ -47,7 +47,7 @@ powershell -ExecutionPolicy Bypass -File deploy/prod.ps1 deploy
    for u in https://amiryusupov.uz/healthz http://amiryusupov.uz/ http://www.amiryusupov.uz/ https://www.amiryusupov.uz/; do curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' $u; done
    ```
 
-Блок портфолио в `Caddyfile` TonyOS — копия `deploy/Caddyfile`: меняете один, меняйте и другой.
+Блок портфолио в `Caddyfile` TonyOS — копия `deploy/Caddyfile`: меняете один, меняйте и другой. Если в TonyOS изменился только `Caddyfile`, после его выкатки нужен ещё `docker compose -f compose.production.yaml restart tony-proxy` в `/opt/family`, иначе Caddy работает со старым.
 
 ## Новый сервер
 
@@ -61,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File deploy/prod.ps1 deploy
    ```
 
    Если TonyOS есть или будет первым, вместо этого `docker network create portfolio_web`: без этой сети он не запустится.
-3. В Cloudflare поменять адрес в записях `A`, на компьютере — `PORTFOLIO_SSH_HOST`.
+3. В Cloudflare поменять адрес в записях `A`, на компьютере — `PORTFOLIO_SSH_HOST`. Один раз зайти на сервер по `ssh` вручную и подтвердить его ключ: скрипт спросить не может.
 4. `prod.ps1 deploy` — поднимется пустой сайт.
 5. Скопировать дамп на сервер как `/opt/portfolio/restore.dump` и восстановить. **Эти команды стирают текущую базу сайта.**
 
@@ -78,7 +78,7 @@ powershell -ExecutionPolicy Bypass -File deploy/prod.ps1 deploy
 6. Картинки: положить файлы в `/opt/portfolio/restore-images` и скопировать в том.
 
    ```bash
-   docker run --rm -v portfolio_images:/images -v /opt/portfolio/restore-images:/from:ro postgres:19.0-alpine sh -c 'cp /from/* /images/ && chown -R 65532:65532 /images'
+   docker run --rm -v portfolio_images:/images -v /opt/portfolio/restore-images:/from:ro alpine sh -c 'cp /from/* /images/ && chown -R 65532:65532 /images'
    ```
 7. Проверка — как в шаге 6 первого запуска, плюс вход в админку и страница с картинкой.
 

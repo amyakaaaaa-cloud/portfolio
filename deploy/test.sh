@@ -41,7 +41,7 @@ answers https://www.amiryusupov.uz/ru/ "301 https://amiryusupov.uz/ru/"
 # Only Caddy may publish ports.
 if docker ps --format '{{.Names}} {{.Ports}}' | grep -v caddy | grep '^portfolio.*->'; then false; fi
 # Uploads over 1 MB need a writable /tmp.
-[ "$(docker run --rm -v portfolio_tmp:/t postgres:19.0-alpine stat -c %a /t)" = 1777 ]
+[ "$(docker run --rm -v portfolio_tmp:/t alpine stat -c %a /t)" = 1777 ]
 
 echo "== failed check brings the previous image and config back, after a dump"
 sql "CREATE TABLE marker AS SELECT 1 AS x" >/dev/null
