@@ -48,7 +48,7 @@ func startApp(t *testing.T) (string, string, func()) {
 		t.Fatal(err)
 	}
 	u.Path = "/" + name
-	h, closeApp, err := newApp(ctx, u.String())
+	h, closeApp, err := newApp(ctx, u.String(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

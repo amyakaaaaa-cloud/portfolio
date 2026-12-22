@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -50,7 +51,7 @@ func run(ctx context.Context) error {
 	if dbURL == "" {
 		return errors.New("DATABASE_URL is required")
 	}
-	h, closeApp, err := newApp(ctx, dbURL)
+	h, closeApp, err := newApp(ctx, dbURL, cmp.Or(os.Getenv("IMAGES_DIR"), "images"))
 	if err != nil {
 		return err
 	}
@@ -74,7 +75,8 @@ func run(ctx context.Context) error {
 }
 
 // newApp connects to the database, applies migrations and returns the whole site as one handler.
-func newApp(ctx context.Context, dbURL string) (http.Handler, func(), error) {
+// Uploaded pictures live in imagesDir.
+func newApp(ctx context.Context, dbURL, imagesDir string) (http.Handler, func(), error) {
 	pool, err := openDB(ctx, dbURL)
 	if err != nil {
 		return nil, nil, err
@@ -91,7 +93,9 @@ func newApp(ctx context.Context, dbURL string) (http.Handler, func(), error) {
 		}
 		fmt.Fprintln(w, "ok")
 	})
-	mux.Handle("/admin/", adminHandler(auth{pool}, content{pool, roleOwner}))
+	pictures := images{imagesDir, &sync.Mutex{}}
+	mux.HandleFunc("GET /img/{name}", pictures.serve)
+	mux.Handle("/admin/", adminHandler(auth{pool}, content{pool, roleOwner}, pictures))
 	mux.Handle("/api/agent/", agentAPI(auth{pool}, content{pool, roleAgent}))
 	siteHandler(mux, content{pool, roleVisitor})
 	return mux, pool.Close, nil

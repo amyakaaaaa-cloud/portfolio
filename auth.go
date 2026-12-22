@@ -224,6 +224,17 @@ func (a auth) owner(next func(w http.ResponseWriter, r *http.Request, csrf strin
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			got := r.Header.Get("X-CSRF-Token")
 			if got == "" {
+				// Parsed here so a big upload waits on disk, not in memory; other forms parse as usual.
+				err := r.ParseMultipartForm(1 << 20)
+				if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+					http.Error(w, "Файл слишком большой: сайт принимает до 40 МБ.", http.StatusRequestEntityTooLarge)
+					return
+				}
+				if err != nil && !errors.Is(err, http.ErrNotMultipart) {
+					log.Printf("admin form: %v", err)
+					http.Error(w, "the form cannot be read", http.StatusBadRequest)
+					return
+				}
 				got = r.PostFormValue("csrf")
 			}
 			if subtle.ConstantTimeCompare([]byte(got), []byte(csrf)) != 1 {
@@ -256,6 +267,7 @@ var adminPages = template.Must(template.New("").Parse(`
 <p><a href="/admin/experience">Опыт и Путь</a></p>
 <p><a href="/admin/works">Кейсы и Проекты</a></p>
 <p><a href="/admin/notes">Заметки</a></p>
+<p><a href="/admin/images">Картинки</a></p>
 <p><a href="/admin/skills">Навыки</a></p>
 <p><a href="/admin/principles/ru">Принципы</a></p>
 <p><a href="/admin/contacts/ru">Контакты</a></p>
@@ -274,8 +286,9 @@ func render(w http.ResponseWriter, status int, name string, data any) {
 }
 
 // adminHandler serves /admin/. Every response carries noindex.
-func adminHandler(a auth, c content) http.Handler {
+func adminHandler(a auth, c content, s images) http.Handler {
 	mux := http.NewServeMux()
+	imageRoutes(mux, a, s)
 	editorRoutes(mux, a, c)
 	mux.HandleFunc("GET /admin/login", func(w http.ResponseWriter, r *http.Request) {
 		render(w, http.StatusOK, "login", "")

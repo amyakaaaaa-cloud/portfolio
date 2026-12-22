@@ -12,7 +12,7 @@ import (
 
 var _ = template.Must(adminPages.Parse(`
 {{define "entry"}}{{template "head" (print .Title " — " .LangUpper)}}
-<p><a href="/admin/">Админка</a>{{if .Experience}} · <a href="/admin/experience">Опыт</a>{{end}}{{if .Work}} · <a href="/admin/works">Кейсы и Проекты</a>{{end}}{{if .Note}} · <a href="/admin/notes">Заметки</a>{{end}}{{if .Skill}} · <a href="/admin/skills">Навыки</a>{{end}}</p>
+<p><a href="/admin/">Админка</a>{{if .Experience}} · <a href="/admin/experience">Опыт</a>{{end}}{{if .Work}} · <a href="/admin/works">Кейсы и Проекты</a>{{end}}{{if .Note}} · <a href="/admin/notes">Заметки</a>{{end}}{{if .Skill}} · <a href="/admin/skills">Навыки</a>{{end}}{{if .Alone}} · <a href="/admin/images">Картинки</a>{{end}}</p>
 <h1>{{.Title}} — {{.LangUpper}}</h1>
 <nav>{{range .Langs}} <a href="/admin/{{$.Entry}}/{{.}}"{{if eq . $.Lang}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
@@ -109,6 +109,11 @@ var _ = template.Must(adminPages.Parse(`
 </body></html>{{end}}
 `))
 
+// noAltProblem tells the owner how to describe the pictures of the Translation.
+func noAltProblem(lang string) string {
+	return "Не опубликовано: впишите описание каждой картинки на " + strings.ToUpper(lang) + " в квадратные скобки: ![что на картинке](адрес)."
+}
+
 // field is one input of the entry editor.
 type field struct {
 	Name, Label, Value string
@@ -162,11 +167,11 @@ var fieldLabels = map[string]string{
 	"role": "Роль", "years": "Годы", "stack": "Стек", "status": "Статус, честно: в работе, заморожен, закрыт…",
 	"summary": "Описание для панели на Главной", "task": "Задача", "actions": "Действия", "result": "Результат",
 	"why": "Зачем сделал", "features": "Что умеет", "design": "Как устроен", "skill": "Навык",
-	"body": "Текст, Markdown; картинка: ![описание](адрес)",
+	"body": "Текст, Markdown; картинка: ![описание](адрес)", "images": "Картинки, можно без них: ![описание](адрес), каждая с новой строки",
 }
 
 // longFields are paragraphs in the editor besides the text… ones.
-var longFields = map[string]bool{"summary": true, "task": true, "actions": true, "result": true, "why": true, "features": true, "design": true, "body": true}
+var longFields = map[string]bool{"summary": true, "task": true, "actions": true, "result": true, "why": true, "features": true, "design": true, "body": true, "images": true}
 
 // entryTitle names any entry in the admin.
 func entryTitle(entry string) string {
@@ -253,6 +258,8 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			http.NotFound(w, r)
 		case errors.As(err, &incomplete) && alone:
 			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf, "Не опубликовано: заполните все поля "+strings.ToUpper(lang)+".")
+		case errors.Is(err, errNoAlt):
+			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf, noAltProblem(lang))
 		case errors.As(err, &incomplete):
 			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf,
 				"Не опубликовано: нужны все поля на RU, EN и UZ. Не заполнено: "+strings.ToUpper(strings.Join(incomplete.langs, ", "))+".")
@@ -540,6 +547,8 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 				"Не опубликовано: «"+entryTitle(entry)+"» впервые выходит сразу на RU, EN и UZ. Опубликуйте из редактора.")
 		case errors.As(err, &incomplete):
 			queue(w, r, http.StatusUnprocessableEntity, csrf, "Не опубликовано: заполните все поля "+strings.ToUpper(lang)+".")
+		case errors.Is(err, errNoAlt):
+			queue(w, r, http.StatusUnprocessableEntity, csrf, noAltProblem(lang))
 		case err != nil:
 			log.Printf("review %s %s: %v", entry, lang, err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
