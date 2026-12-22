@@ -24,7 +24,7 @@ type agentText struct {
 	Fields    []string `json:"fields"`
 	Status    string   `json:"status"`
 	Published fields   `json:"published"` // null: not on the site
-	Draft     fields   `json:"draft"`     // null: no draft
+	Draft     fields   `json:"draft"`     // null: no draft; the text itself if it was taken off the site
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

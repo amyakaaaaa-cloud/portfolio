@@ -230,7 +230,7 @@ func newDashboard(ctx context.Context, c content, csrf string) (dashboard, error
 	for _, lang := range langs {
 		n := langCount{Lang: strings.ToUpper(lang)}
 		for _, e := range entries {
-			if st := all[e][lang]; st == statusOnSite || st == statusEdited {
+			if all[e][lang].OnSite() {
 				n.N++
 			}
 		}
@@ -292,17 +292,17 @@ meter{display:block;width:100%;height:12px}
 .node text{fill:var(--ink);font:900 24px "Sofia Sans Extra Condensed","Arial Narrow",system-ui,sans-serif;text-transform:uppercase;text-anchor:middle}
 .node text.n{font:500 19px "Golos Text",system-ui,sans-serif;text-transform:none;letter-spacing:0;fill:var(--muted)}.node text.n.hot{fill:var(--accent)}
 .node:hover text,.node:focus-visible text,.node:hover text.n,.node:focus-visible text.n,.chip text{fill:var(--on)}
-.node text.big{font-size:46px}.node text.small{font-size:13px}
+.node text.big{font-size:46px}.node text.small{font-size:16px;font-weight:700;text-transform:none}
 @media (max-width:1000px){.duo{display:flex;flex-direction:column;height:auto}.map{height:auto}.top{position:static}}
 @media (max-width:760px){.duo{gap:10px;padding:10px}.c{padding:16px}.mapc{padding:0}.top{padding:14px}.map.wide{display:none}.map.phone{display:block}}
 </style></head><body>
 <main class="duo">
 <section class="c" id="drafts"><div><p class="m">Проверить</p><h2>{{if .Drafts}}Ждут публикации: {{.DraftsCount}}{{else}}Всё проверено{{end}}</h2></div>
-{{if .Drafts}}<ul class="dl">{{range .Drafts}}<li><a href="/admin/review#{{.Entry}}-{{.Lang}}"><b>{{.Heading}}</b><br><span class="m">{{.Title}}, {{.LangUpper}}</span></a></li>
+{{if .Drafts}}<ul class="dl">{{range .Drafts}}<li><a href="/admin/review#{{.Entry}}-{{.Lang}}"><b>{{.Heading}}</b><br><span class="m">{{.Title}}, {{.LangUpper}}, {{.Saved.Format "02.01.2006 15:04"}}</span></a></li>
 {{end}}</ul>
 <a class="btn p" href="/admin/review">Проверить всё</a>{{end}}</section>
 <section class="c mapc" id="map"><div class="top"><div><h1>Амир Юсупов</h1><p class="m">Админка</p></div>
-<div class="row"><a class="btn" href="/">Открыть сайт</a><a class="btn" href="/admin/images">Картинки</a>
+<div class="row"><a class="btn" href="/">Открыть сайт</a><a class="btn" href="/admin/notes">Новая Заметка</a><a class="btn" href="/admin/images">Картинки</a>
 <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn">Выйти</button></form></div></div>
 {{.Wide}}{{.Phone}}</section>
 <section class="c" id="published"><h2 class="m">Опубликовано</h2><div>

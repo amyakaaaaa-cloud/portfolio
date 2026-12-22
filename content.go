@@ -159,6 +159,9 @@ func (s translationStatus) Short() string {
 		statusEdited: "есть правка", statusWithdrawn: "снят"}[s]
 }
 
+// OnSite says visitors see some text of the Translation.
+func (s translationStatus) OnSite() bool { return s == statusOnSite || s == statusEdited }
+
 // statusOf derives the status from the ids of the newest version, the one on the site and the one last taken off it, 0 for none.
 func statusOf(newest, published, withdrawn int64) translationStatus {
 	switch {
@@ -533,6 +536,7 @@ func (c content) restore(ctx context.Context, entry, lang string, id int64) erro
 type review struct {
 	Entry, Lang string
 	Version     int64
+	Saved       time.Time
 	Next, Now   fields // Now: the text on the site, or the source RU for a new Translation
 	Source      bool   // Now is the source RU, not this Translation
 }
@@ -543,8 +547,8 @@ func (r review) LangUpper() string { return strings.ToUpper(r.Lang) }
 // queue lists every draft: the newest version of a Translation, neither on the site nor taken off it.
 func (c content) queue(ctx context.Context) ([]review, error) {
 	rows, err := c.pool.Query(ctx, `
-		SELECT entry, lang, id, fields, now_fields FROM (
-			SELECT DISTINCT ON (v.entry, v.lang) v.entry, v.lang, v.id, v.fields, coalesce(t.published_version, t.withdrawn_version) AS base, p.fields AS now_fields
+		SELECT entry, lang, id, created_at, fields, now_fields FROM (
+			SELECT DISTINCT ON (v.entry, v.lang) v.entry, v.lang, v.id, v.created_at, v.fields, coalesce(t.published_version, t.withdrawn_version) AS base, p.fields AS now_fields
 			FROM versions v JOIN translations t USING (entry, lang) LEFT JOIN versions p ON p.id = t.published_version
 			ORDER BY v.entry, v.lang, v.id DESC) d
 		WHERE id IS DISTINCT FROM base
@@ -554,7 +558,7 @@ func (c content) queue(ctx context.Context) ([]review, error) {
 	}
 	items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (review, error) {
 		var r review
-		err := row.Scan(&r.Entry, &r.Lang, &r.Version, &r.Next, &r.Now)
+		err := row.Scan(&r.Entry, &r.Lang, &r.Version, &r.Saved, &r.Next, &r.Now)
 		return r, err
 	})
 	for i := range items {

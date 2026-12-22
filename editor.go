@@ -217,7 +217,7 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 		kind, _, alone := pageOf(entry)
 		_, isSkill := skillID(entry)
 		p := entryEditor{Entry: entry, Title: entryTitle(entry), Lang: lang, LangUpper: strings.ToUpper(lang), CSRF: csrf, Error: problem,
-			Experience: isExp, Work: alone && kind != "note", Note: kind == "note", Alone: alone, Pictures: slices.Contains(fieldNames(entry), "og"), Skill: isSkill, OnSite: st == statusOnSite || st == statusEdited, Status: st}
+			Experience: isExp, Work: alone && kind != "note", Note: kind == "note", Alone: alone, Pictures: slices.Contains(fieldNames(entry), "og"), Skill: isSkill, OnSite: st.OnSite(), Status: st}
 		names, _ := fieldsOf(entry)
 		for _, n := range names {
 			p.Fields = append(p.Fields, field{n, fieldLabels[n], draft[n], strings.HasPrefix(n, "text") || longFields[n]})
