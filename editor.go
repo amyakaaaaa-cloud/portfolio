@@ -12,7 +12,7 @@ import (
 
 var _ = template.Must(adminPages.Parse(`
 {{define "entry"}}{{template "head" (print .Title " — " .LangUpper)}}
-<p><a href="/admin/">Админка</a>{{if .Experience}} · <a href="/admin/experience">Опыт</a>{{end}}</p>
+<p><a href="/admin/">Админка</a>{{if .Experience}} · <a href="/admin/experience">Опыт</a>{{end}}{{if .Work}} · <a href="/admin/works">Кейсы и Проекты</a>{{end}}</p>
 <h1>{{.Title}} — {{.LangUpper}}</h1>
 <nav>{{range .Langs}} <a href="/admin/{{$.Entry}}/{{.}}"{{if eq . $.Lang}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
@@ -26,8 +26,12 @@ var _ = template.Must(adminPages.Parse(`
 </form>
 <form method="post" action="/admin/{{.Entry}}/publish">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}">
-<p><button>Опубликовать RU, EN и UZ</button></p>
+<p><button>Опубликовать {{if .Work}}{{.LangUpper}}{{else}}RU, EN и UZ{{end}}</button></p>
 </form>
+{{if and .Work .OnSite}}<form method="post" action="/admin/{{.Entry}}/unpublish">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}">
+<p><button>Снять с публикации {{.LangUpper}}</button> Страница пропадёт с сайта, текст и версии останутся.</p>
+</form>{{end}}
 {{with .History}}<section aria-label="История версий"><h2>История версий</h2><ol>
 {{range $v := .}}<li><p>{{.Created.Format "02.01.2006 15:04"}}{{if .OnSite}}, на сайте{{end}}</p>
 {{range $.Fields}}<p>{{index $v.Fields .Name}}</p>{{end}}
@@ -47,6 +51,26 @@ var _ = template.Must(adminPages.Parse(`
 <label><input type="checkbox" name="in_path" value="1"{{if .InPath}} checked{{end}}> Показывать в Пути</label> <button>Сохранить</button></form>
 <form method="post" action="/admin/experience/{{.ID}}/up"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button aria-label="Выше"{{if eq $i 0}} disabled{{end}}>↑</button></form>
 <form method="post" action="/admin/experience/{{.ID}}/down"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button aria-label="Ниже"{{if eq $i $.Last}} disabled{{end}}>↓</button></form>
+</li>
+{{end}}</ol>{{else}}<p>Записей ещё нет.</p>{{end}}
+</body></html>{{end}}
+
+{{define "works"}}{{template "head" "Кейсы и Проекты"}}
+<p><a href="/admin/">Админка</a></p>
+<h1>Кейсы и Проекты</h1>
+<p>Кейс — рабочий проект у работодателя, Проект — личный. Порядок здесь — порядок в панели на Главной. Каждый Перевод публикуется отдельно в редакторе записи. Адрес один на все Переводы; старый адрес опубликованной записи ведёт на новый (301).</p>
+{{with .Error}}<p role="alert">{{.}}</p>{{end}}
+<form method="post" action="/admin/works"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<p><label>Вид <select name="kind"><option value="case">Кейс</option><option value="project">Проект</option></select></label>
+<label>Адрес латиницей <input name="slug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="service-intelligence"></label> <button>Добавить</button></p></form>
+{{with .Works}}<ol>{{range $i, $w := .}}<li id="work-{{.ID}}">
+<p>{{if eq .Kind "case"}}Кейс{{else}}Проект{{end}}: <a href="/admin/{{.Entry}}/ru">{{or .RU.title "Без текста"}}</a> — /{{.Kind}}s/{{.Slug}}</p>
+<form method="post" action="/admin/works/{{.ID}}/slug"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Адрес <input name="slug" value="{{.Slug}}" required pattern="[a-z0-9]+(-[a-z0-9]+)*"></label> <button>Сменить адрес</button></form>
+<form method="post" action="/admin/works/{{.ID}}/up"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button aria-label="Выше"{{if eq $i 0}} disabled{{end}}>↑</button></form>
+<form method="post" action="/admin/works/{{.ID}}/down"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button aria-label="Ниже"{{if eq $i $.Last}} disabled{{end}}>↓</button></form>
+<form method="post" action="/admin/works/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label><input type="checkbox" name="confirm" value="1" required> Да, удалить насовсем со всеми языками и версиями</label> <button>Удалить</button></form>
 </li>
 {{end}}</ol>{{else}}<p>Записей ещё нет.</p>{{end}}
 </body></html>{{end}}
@@ -78,7 +102,7 @@ type field struct {
 
 type entryEditor struct {
 	Entry, Title, Lang, LangUpper, CSRF, Error string
-	Experience                                 bool
+	Experience, Work, OnSite                   bool
 	Status                                     translationStatus
 	Langs                                      []string
 	Fields                                     []field
@@ -90,6 +114,12 @@ type experienceList struct {
 	CSRF    string
 	Records []experienceRecord
 	Last    int
+}
+
+type worksList struct {
+	CSRF, Error string
+	Works       []work
+	Last        int
 }
 
 type reviewQueue struct {
@@ -107,12 +137,21 @@ var fieldLabels = map[string]string{
 	"when": "Когда: год или «Дальше»", "text": "Текст",
 	"telegram": "Telegram, ссылка https://t.me/…", "email": "Почта", "phone": "Телефон",
 	"linkedin": "LinkedIn или hh, ссылка", "github": "GitHub, ссылка",
+	"role": "Роль", "years": "Годы", "stack": "Стек", "status": "Статус, честно: в работе, заморожен, закрыт…",
+	"summary": "Описание для панели на Главной", "task": "Задача", "actions": "Действия", "result": "Результат",
+	"why": "Зачем сделал", "features": "Что умеет", "design": "Как устроен",
 }
+
+// longFields are paragraphs in the editor besides the text… ones.
+var longFields = map[string]bool{"summary": true, "task": true, "actions": true, "result": true, "why": true, "features": true, "design": true}
 
 // entryTitle names any entry in the admin.
 func entryTitle(entry string) string {
 	if id, ok := experienceID(entry); ok {
 		return "Опыт, запись " + strconv.FormatInt(id, 10)
+	}
+	if kind, id, ok := workOf(entry); ok {
+		return map[string]string{"case": "Кейс", "project": "Проект"}[kind] + ", запись " + strconv.FormatInt(id, 10)
 	}
 	return entryTitles[entry]
 }
@@ -120,7 +159,8 @@ func entryTitle(entry string) string {
 // Title names the entry in the review queue.
 func (r review) Title() string { return entryTitle(r.Entry) }
 
-// editorRoutes serves the Editor: drafts per language, published together, and the Experience list.
+// editorRoutes serves the Editor: drafts per language, published together or, for Cases and Projects, one by one,
+// and the Experience, Cases and Projects lists.
 func editorRoutes(mux *http.ServeMux, a auth, c content) {
 	page := func(w http.ResponseWriter, r *http.Request, status int, entry, lang, csrf, problem string) {
 		draft, st, err := c.draft(r.Context(), entry, lang)
@@ -129,11 +169,12 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			return
 		}
 		_, isExp := experienceID(entry)
+		_, _, isWork := workOf(entry)
 		p := entryEditor{Entry: entry, Title: entryTitle(entry), Lang: lang, LangUpper: strings.ToUpper(lang), CSRF: csrf, Error: problem,
-			Experience: isExp, Status: st, Langs: langs}
+			Experience: isExp, Work: isWork, OnSite: st == statusOnSite || st == statusEdited, Status: st, Langs: langs}
 		names, _ := fieldsOf(entry)
 		for _, n := range names {
-			p.Fields = append(p.Fields, field{n, fieldLabels[n], draft[n], strings.HasPrefix(n, "text")})
+			p.Fields = append(p.Fields, field{n, fieldLabels[n], draft[n], strings.HasPrefix(n, "text") || longFields[n]})
 		}
 		if err == nil && lang != "ru" {
 			if p.RU, _, err = c.draft(r.Context(), entry, "ru"); len(p.RU) == 0 {
@@ -178,10 +219,13 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			lang = "ru"
 		}
 		var incomplete incompleteError
-		err := c.publish(r.Context(), entry)
+		_, _, isWork := workOf(entry)
+		err := c.publish(r.Context(), entry, lang)
 		switch {
 		case errors.Is(err, errUnknown):
 			http.NotFound(w, r)
+		case errors.As(err, &incomplete) && isWork:
+			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf, "Не опубликовано: заполните все поля "+strings.ToUpper(lang)+".")
 		case errors.As(err, &incomplete):
 			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf,
 				"Не опубликовано: нужны все поля на RU, EN и UZ. Не заполнено: "+strings.ToUpper(strings.Join(incomplete.langs, ", "))+".")
@@ -198,13 +242,43 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			http.NotFound(w, r)
 			return
 		}
+		if _, id, isWork := workOf(entry); isWork {
+			slug, err := c.slugOf(r.Context(), id)
+			var p workPage
+			if err == nil {
+				p, err = buildWork(r.Context(), c, lang, entry, slug, true)
+			}
+			switch {
+			case errors.Is(err, errUnknown):
+				http.NotFound(w, r)
+			case err != nil:
+				log.Printf("preview %s: %v", entry, err)
+				http.Error(w, "internal error", http.StatusInternalServerError)
+			default:
+				renderSite(w, "work", p)
+			}
+			return
+		}
 		p, err := home(r.Context(), c, lang, entry)
 		if err != nil {
 			log.Printf("preview %s: %v", entry, err)
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		renderHome(w, p)
+		renderSite(w, "home", p)
+	}))
+	mux.HandleFunc("POST /admin/{entry}/unpublish", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
+		entry, lang := r.PathValue("entry"), r.PostFormValue("lang")
+		err := c.unpublish(r.Context(), entry, lang)
+		switch {
+		case errors.Is(err, errUnknown):
+			http.NotFound(w, r)
+		case err != nil:
+			log.Printf("unpublish %s %s: %v", entry, lang, err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+		default:
+			http.Redirect(w, r, "/admin/"+entry+"/"+lang, http.StatusSeeOther)
+		}
 	}))
 	mux.HandleFunc("POST /admin/{entry}/{lang}/restore/{id}", a.owner(func(w http.ResponseWriter, r *http.Request, _ string) {
 		entry, lang := r.PathValue("entry"), r.PathValue("lang")
@@ -253,9 +327,9 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 		case "path":
 			err = c.setInPath(r.Context(), id, r.PostFormValue("in_path") != "")
 		case "up":
-			err = c.moveExperience(r.Context(), id, -1)
+			err = c.move(r.Context(), "experience", id, -1)
 		case "down":
-			err = c.moveExperience(r.Context(), id, +1)
+			err = c.move(r.Context(), "experience", id, +1)
 		default:
 			http.NotFound(w, r)
 			return
@@ -268,6 +342,71 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 		default:
 			http.Redirect(w, r, "/admin/experience#exp-"+strconv.FormatInt(id, 10), http.StatusSeeOther)
+		}
+	}))
+
+	worksPage := func(w http.ResponseWriter, r *http.Request, status int, csrf, problem string) {
+		list, err := c.works(r.Context())
+		if err != nil {
+			log.Printf("works: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		render(w, status, "works", worksList{CSRF: csrf, Error: problem, Works: list, Last: len(list) - 1})
+	}
+	// worksError answers a failed change of the list; false if there was none.
+	worksError := func(w http.ResponseWriter, r *http.Request, csrf string, err error) bool {
+		switch {
+		case err == nil:
+			return false
+		case errors.Is(err, errUnknown):
+			http.NotFound(w, r)
+		case errors.Is(err, errSlug):
+			worksPage(w, r, http.StatusUnprocessableEntity, csrf, "Адрес — строчные латинские буквы, цифры и дефисы, например service-intelligence.")
+		case errors.Is(err, errSlugTaken):
+			worksPage(w, r, http.StatusConflict, csrf, "Этот адрес уже занят другой записью.")
+		default:
+			log.Printf("works: %v", err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+		}
+		return true
+	}
+	mux.HandleFunc("GET /admin/works", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
+		worksPage(w, r, http.StatusOK, csrf, "")
+	}))
+	mux.HandleFunc("POST /admin/works", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
+		entry, err := c.addWork(r.Context(), r.PostFormValue("kind"), r.PostFormValue("slug"))
+		if !worksError(w, r, csrf, err) {
+			http.Redirect(w, r, "/admin/"+entry+"/ru", http.StatusSeeOther)
+		}
+	}))
+	mux.HandleFunc("POST /admin/works/{id}/{action}", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		back := "/admin/works#work-" + strconv.FormatInt(id, 10)
+		switch r.PathValue("action") {
+		case "slug":
+			err = c.setSlug(r.Context(), id, r.PostFormValue("slug"))
+		case "up":
+			err = c.move(r.Context(), "works", id, -1)
+		case "down":
+			err = c.move(r.Context(), "works", id, +1)
+		case "delete":
+			// Deleting is for good, so the server, not only the form, insists on the confirmation.
+			if r.PostFormValue("confirm") != "1" {
+				worksPage(w, r, http.StatusUnprocessableEntity, csrf, "Не удалено: отметьте «Да, удалить насовсем».")
+				return
+			}
+			err, back = c.deleteWork(r.Context(), id), "/admin/works"
+		default:
+			http.NotFound(w, r)
+			return
+		}
+		if !worksError(w, r, csrf, err) {
+			http.Redirect(w, r, back, http.StatusSeeOther)
 		}
 	}))
 

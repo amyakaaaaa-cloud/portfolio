@@ -96,7 +96,7 @@ func agentAPI(a auth, c content) http.Handler {
 		apiError(w, http.StatusInternalServerError, "internal error")
 	}
 	mux.HandleFunc("POST /api/agent/{entry}/publish", func(w http.ResponseWriter, r *http.Request) {
-		refused(w, c.publish(r.Context(), r.PathValue("entry")))
+		refused(w, c.publish(r.Context(), r.PathValue("entry"), ""))
 	})
 	mux.HandleFunc("POST /api/agent/{entry}/{lang}/versions/{id}/{action}", func(w http.ResponseWriter, r *http.Request) {
 		entry, lang := r.PathValue("entry"), r.PathValue("lang")

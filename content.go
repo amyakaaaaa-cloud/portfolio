@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/text/unicode/norm"
 )
@@ -29,17 +30,39 @@ var entryFields = map[string][]string{
 // experienceFields are the fields of one Experience record, entry "exp-<id>".
 var experienceFields = []string{"when", "title", "text"}
 
-// experienceID returns the record id of an Experience entry; only the canonical "exp-<id>" counts.
-func experienceID(entry string) (int64, bool) {
-	s, ok := strings.CutPrefix(entry, "exp-")
+// workFields are the fields of a Case ("case-<id>") and of a Project ("project-<id>"), by kind.
+var workFields = map[string][]string{
+	"case":    {"title", "role", "years", "stack", "status", "summary", "task", "actions", "result"},
+	"project": {"title", "role", "years", "stack", "status", "summary", "why", "features", "design"},
+}
+
+// numberedID returns the record id of an entry "<prefix>-<id>"; only the canonical form counts.
+func numberedID(entry, prefix string) (int64, bool) {
+	s, ok := strings.CutPrefix(entry, prefix+"-")
 	id, err := strconv.ParseInt(s, 10, 64)
 	return id, ok && err == nil && id > 0 && strconv.FormatInt(id, 10) == s
+}
+
+// experienceID returns the record id of an Experience entry "exp-<id>".
+func experienceID(entry string) (int64, bool) { return numberedID(entry, "exp") }
+
+// workOf returns the kind and record id of a Case or Project entry. Each of its Translations publishes alone.
+func workOf(entry string) (kind string, id int64, ok bool) {
+	for kind := range workFields {
+		if id, ok := numberedID(entry, kind); ok {
+			return kind, id, true
+		}
+	}
+	return "", 0, false
 }
 
 // fieldsOf returns the entry's fields, false for an unknown entry.
 func fieldsOf(entry string) ([]string, bool) {
 	if _, ok := experienceID(entry); ok {
 		return experienceFields, true
+	}
+	if kind, _, ok := workOf(entry); ok {
+		return workFields[kind], true
 	}
 	f, ok := entryFields[entry]
 	return f, ok
@@ -95,7 +118,6 @@ type content struct {
 }
 
 // ownerOnly guards every action that changes the site or rewrites what the owner reviewed.
-// shortcut: unpublish, delete and address change do not exist yet; each must call this first when it arrives (#28).
 func (c content) ownerOnly() error {
 	if c.role != roleOwner {
 		return errForbidden
@@ -131,6 +153,16 @@ func (c content) saveDraft(ctx context.Context, entry, lang string, in fields) e
 				return errUnknown
 			}
 		}
+		if kind, id, ok := workOf(entry); ok {
+			// The lock keeps a delete from leaving this draft behind without its record.
+			err := tx.QueryRow(ctx, `SELECT 1 FROM works WHERE id = $1 AND kind = $2 FOR KEY SHARE`, id, kind).Scan(new(int))
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errUnknown
+			}
+			if err != nil {
+				return err
+			}
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO translations (entry, lang) VALUES ($1, $2) ON CONFLICT DO NOTHING`, entry, lang); err != nil {
 			return err
 		}
@@ -164,15 +196,23 @@ func (c content) draft(ctx context.Context, entry, lang string) (fields, transla
 	}
 }
 
-// publish puts the newest version of every language on the site at once, only if all of them are filled in.
-// shortcut: every entry needs all three languages, as the Hero does; Notes, Cases and Projects will publish one language.
-func (c content) publish(ctx context.Context, entry string) error {
+// publish puts the newest version on the site, only if it is filled in: of lang alone for a Case or Project,
+// of every language at once for the rest, where lang is ignored.
+// shortcut: Notes will publish one language too; add them to workOf-style one-language entries when they arrive.
+func (c content) publish(ctx context.Context, entry, lang string) error {
 	if err := c.ownerOnly(); err != nil {
 		return err
 	}
 	names, ok := fieldsOf(entry)
 	if !ok {
 		return errUnknown
+	}
+	targets := langs
+	if _, _, one := workOf(entry); one {
+		if !slices.Contains(langs, lang) {
+			return errUnknown
+		}
+		targets = []string{lang}
 	}
 	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
 		// Lock the Translations so a draft saved meanwhile is not half-published.
@@ -181,7 +221,7 @@ func (c content) publish(ctx context.Context, entry string) error {
 		}
 		var missing []string
 		latest := map[string]int64{}
-		for _, lang := range langs {
+		for _, lang := range targets {
 			var id int64
 			f := fields{}
 			err := tx.QueryRow(ctx, `SELECT id, fields FROM versions WHERE entry = $1 AND lang = $2 ORDER BY id DESC LIMIT 1`,
@@ -262,14 +302,15 @@ func (c content) publishDraft(ctx context.Context, entry, lang string, id int64)
 		if slices.ContainsFunc(names, func(n string) bool { return f[n] == "" }) {
 			return incompleteError{[]string{lang}}
 		}
-		// shortcut: like publish, assumes every entry needs all languages; one-language entries will skip this.
-		var others int
-		if err := tx.QueryRow(ctx, `SELECT count(*) FROM translations WHERE entry = $1 AND lang <> $2 AND published_version IS NOT NULL`,
-			entry, lang).Scan(&others); err != nil {
-			return err
-		}
-		if others < len(langs)-1 {
-			return errPublishAllFirst
+		if _, _, one := workOf(entry); !one {
+			var others int
+			if err := tx.QueryRow(ctx, `SELECT count(*) FROM translations WHERE entry = $1 AND lang <> $2 AND published_version IS NOT NULL`,
+				entry, lang).Scan(&others); err != nil {
+				return err
+			}
+			if others < len(langs)-1 {
+				return errPublishAllFirst
+			}
 		}
 		_, err = tx.Exec(ctx, `UPDATE translations SET published_version = $3 WHERE entry = $1 AND lang = $2`, entry, lang, id)
 		return err
@@ -425,13 +466,17 @@ func (c content) setInPath(ctx context.Context, id int64, inPath bool) error {
 	return err
 }
 
-// moveExperience swaps the record with its neighbour above (by -1) or below (by +1); at either end nothing changes.
-func (c content) moveExperience(ctx context.Context, id int64, by int) error {
+// move swaps a record of a table ("experience" or "works") with its neighbour above (by -1) or below (by +1);
+// at either end nothing changes.
+func (c content) move(ctx context.Context, table string, id int64, by int) error {
 	if err := c.ownerOnly(); err != nil {
 		return err
 	}
+	if table != "experience" && table != "works" {
+		return errUnknown
+	}
 	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id, position FROM experience ORDER BY position FOR UPDATE`)
+		rows, err := tx.Query(ctx, `SELECT id, position FROM `+table+` ORDER BY position FOR UPDATE`)
 		if err != nil {
 			return err
 		}
@@ -448,7 +493,7 @@ func (c content) moveExperience(ctx context.Context, id int64, by int) error {
 		if j < 0 || j >= len(list) {
 			return nil
 		}
-		_, err = tx.Exec(ctx, `UPDATE experience SET position = CASE id WHEN $1 THEN $4::bigint ELSE $3::bigint END WHERE id IN ($1, $2)`,
+		_, err = tx.Exec(ctx, `UPDATE `+table+` SET position = CASE id WHEN $1 THEN $4::bigint ELSE $3::bigint END WHERE id IN ($1, $2)`,
 			list[i].ID, list[j].ID, list[i].Position, list[j].Position)
 		return err
 	})
@@ -488,4 +533,206 @@ func (c content) pathEntries(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowTo[string])
+}
+
+var (
+	// errSlug says the address is not lowercase Latin letters, digits and single hyphens.
+	errSlug = errors.New("the address must be lowercase Latin letters, digits and hyphens")
+	// errSlugTaken says another record of the same kind has this address.
+	errSlugTaken = errors.New("the address is taken")
+)
+
+var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// cleanSlug lowercases and trims the address, errSlug if it is not Latin.
+func cleanSlug(slug string) (string, error) {
+	slug = strings.ToLower(strings.TrimSpace(slug))
+	if len(slug) > 100 || !slugPattern.MatchString(slug) {
+		return "", errSlug
+	}
+	return slug, nil
+}
+
+// taken turns a unique-key clash into errSlugTaken.
+func taken(err error) error {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.Code == "23505" {
+		return errSlugTaken
+	}
+	return err
+}
+
+// work is one Case or Project as the admin lists it.
+type work struct {
+	ID         int64
+	Kind, Slug string
+	RU         fields // the newest RU text, empty if none
+}
+
+// Entry names the record's Translations.
+func (w work) Entry() string { return w.Kind + "-" + strconv.FormatInt(w.ID, 10) }
+
+// addWork appends a Case or Project with the address slug at the end of the list and returns its entry.
+func (c content) addWork(ctx context.Context, kind, slug string) (string, error) {
+	if err := c.ownerOnly(); err != nil {
+		return "", err
+	}
+	if _, ok := workFields[kind]; !ok {
+		return "", errUnknown
+	}
+	slug, err := cleanSlug(slug)
+	if err != nil {
+		return "", err
+	}
+	var id int64
+	err = pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
+		// The lock keeps two adds from taking the same position.
+		if _, err := tx.Exec(ctx, `LOCK TABLE works IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+			return err
+		}
+		err := tx.QueryRow(ctx, `INSERT INTO works (kind, slug, position) SELECT $1, $2, coalesce(max(position), 0) + 1 FROM works RETURNING id`,
+			kind, slug).Scan(&id)
+		if err != nil {
+			return taken(err)
+		}
+		// A live record takes the address over from an old redirect.
+		_, err = tx.Exec(ctx, `DELETE FROM work_redirects WHERE kind = $1 AND slug = $2`, kind, slug)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return work{ID: id, Kind: kind}.Entry(), nil
+}
+
+// setSlug changes the record's address. If any Translation is on the site, the old address answers with a 301.
+func (c content) setSlug(ctx context.Context, id int64, slug string) error {
+	if err := c.ownerOnly(); err != nil {
+		return err
+	}
+	slug, err := cleanSlug(slug)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
+		var kind, old string
+		var onSite bool
+		err := tx.QueryRow(ctx, `
+			SELECT kind, slug, EXISTS (SELECT 1 FROM translations WHERE entry = kind || '-' || id AND published_version IS NOT NULL)
+			FROM works WHERE id = $1 FOR UPDATE`, id).Scan(&kind, &old, &onSite)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errUnknown
+		}
+		if err != nil || old == slug {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE works SET slug = $2 WHERE id = $1`, id, slug); err != nil {
+			return taken(err)
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM work_redirects WHERE kind = $1 AND slug = $2`, kind, slug); err != nil {
+			return err
+		}
+		if !onSite {
+			return nil
+		}
+		_, err = tx.Exec(ctx, `
+			INSERT INTO work_redirects (kind, slug, work_id) VALUES ($1, $2, $3)
+			ON CONFLICT (kind, slug) DO UPDATE SET work_id = excluded.work_id`, kind, old, id)
+		return err
+	})
+}
+
+// unpublish takes one Translation of a Case or Project off the site; its versions stay, and publishing brings it back.
+func (c content) unpublish(ctx context.Context, entry, lang string) error {
+	if err := c.ownerOnly(); err != nil {
+		return err
+	}
+	if _, _, ok := workOf(entry); !ok || !known(entry, lang) {
+		return errUnknown
+	}
+	_, err := c.pool.Exec(ctx, `UPDATE translations SET published_version = NULL WHERE entry = $1 AND lang = $2`, entry, lang)
+	return err
+}
+
+// deleteWork removes the record for good with every Translation, version and old address.
+func (c content) deleteWork(ctx context.Context, id int64) error {
+	if err := c.ownerOnly(); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
+		var kind string
+		err := tx.QueryRow(ctx, `DELETE FROM works WHERE id = $1 RETURNING kind`, id).Scan(&kind)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errUnknown
+		}
+		if err != nil {
+			return err
+		}
+		entry := work{ID: id, Kind: kind}.Entry()
+		for _, q := range []string{
+			`UPDATE translations SET published_version = NULL WHERE entry = $1`,
+			`DELETE FROM versions WHERE entry = $1`,
+			`DELETE FROM translations WHERE entry = $1`,
+		} {
+			if _, err := tx.Exec(ctx, q, entry); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// works lists every Case and Project in order with its newest RU text.
+func (c content) works(ctx context.Context) ([]work, error) {
+	rows, err := c.pool.Query(ctx, `
+		SELECT w.id, w.kind, w.slug,
+			coalesce((SELECT fields FROM versions WHERE entry = w.kind || '-' || w.id AND lang = 'ru' ORDER BY id DESC LIMIT 1), '{}')
+		FROM works w ORDER BY w.position`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[work])
+}
+
+// slugOf returns the record's current address.
+func (c content) slugOf(ctx context.Context, id int64) (string, error) {
+	var slug string
+	err := c.pool.QueryRow(ctx, `SELECT slug FROM works WHERE id = $1`, id).Scan(&slug)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errUnknown
+	}
+	return slug, err
+}
+
+// findWork returns the entry and current address of the record a Case or Project address points at,
+// the old address of a record included. errUnknown if none.
+func (c content) findWork(ctx context.Context, kind, slug string) (entry, current string, err error) {
+	var id int64
+	err = c.pool.QueryRow(ctx, `
+		SELECT id, slug FROM works WHERE kind = $1 AND slug = $2
+		UNION ALL
+		SELECT w.id, w.slug FROM work_redirects r JOIN works w ON w.id = r.work_id WHERE r.kind = $1 AND r.slug = $2`,
+		kind, slug).Scan(&id, &current)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", errUnknown
+	}
+	return work{ID: id, Kind: kind}.Entry(), current, err
+}
+
+// workCard is one published record in the Home panel.
+type workCard struct {
+	Kind, Slug string
+	Text       fields
+}
+
+// publishedWorks lists the records published in lang, in the owner's order.
+func (c content) publishedWorks(ctx context.Context, lang string) ([]workCard, error) {
+	rows, err := c.pool.Query(ctx, `
+		SELECT w.kind, w.slug, v.fields FROM works w
+		JOIN translations t ON t.entry = w.kind || '-' || w.id AND t.lang = $1
+		JOIN versions v ON v.id = t.published_version
+		ORDER BY w.position`, lang)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[workCard])
 }
