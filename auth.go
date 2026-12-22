@@ -220,6 +220,7 @@ var adminPages = template.Must(template.New("").Parse(`
 
 {{define "home"}}{{template "head" "Админка"}}
 <h1>Админка</h1>
+<p><a href="/admin/hero/ru">Герой</a></p>
 <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.}}"><button>Выйти</button></form>
 </body></html>{{end}}
 `))
@@ -233,8 +234,9 @@ func render(w http.ResponseWriter, status int, name string, data any) {
 }
 
 // adminHandler serves /admin/. Every response carries noindex.
-func adminHandler(a auth) http.Handler {
+func adminHandler(a auth, c content) http.Handler {
 	mux := http.NewServeMux()
+	editorRoutes(mux, a, c)
 	mux.HandleFunc("GET /admin/login", func(w http.ResponseWriter, r *http.Request) {
 		render(w, http.StatusOK, "login", "")
 	})

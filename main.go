@@ -82,7 +82,8 @@ func newApp(ctx context.Context, dbURL string) (http.Handler, func(), error) {
 		}
 		fmt.Fprintln(w, "ok")
 	})
-	mux.Handle("/admin/", adminHandler(auth{pool}))
+	mux.Handle("/admin/", adminHandler(auth{pool}, content{pool}))
+	siteHandler(mux, content{pool})
 	return mux, pool.Close, nil
 }
 
