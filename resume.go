@@ -85,7 +85,7 @@ func drawResume(p homePage, jobs []fields) ([]byte, error) {
 		s.y += 18
 		s.write("sofia", 24, accent, title, "")
 	}
-	if jobs != nil {
+	if len(jobs) > 0 {
 		section(p.Labels.Experience)
 	}
 	for _, job := range jobs {

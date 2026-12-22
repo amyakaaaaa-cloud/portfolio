@@ -106,6 +106,9 @@ func TestResumeHasPublishedContentAndNothingElse(t *testing.T) {
 func TestResumeShowsAnEditOnlyAfterPublishing(t *testing.T) {
 	base, _ := ownerApp(t)
 	session, csrf := publishedHero(t, base)
+	if got, _ := resume(t, base, "uz"); got != squeeze(heroes["uz"].name+heroes["uz"].subtitle) {
+		t.Errorf("with only the Hero published the PDF says %q, want no empty headings", got)
+	}
 	entry := addRecord(t, base, session, csrf)
 	writeRecord(t, base, session, csrf, entry, "Before", langs...)
 	postForm(t, base, session, csrf, "/admin/"+entry+"/publish", nil)
