@@ -37,7 +37,7 @@ func preferredLang(header string) string {
 var sitePages = template.Must(template.New("").Parse(`
 {{define "home"}}<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>Amir Yusupov</title></head><body>
+<meta name="viewport" content="width=device-width, initial-scale=1">{{if .Preview}}<meta name="robots" content="noindex">{{end}}<title>Amir Yusupov</title></head><body>
 <header><nav aria-label="Язык / Language / Til">
 {{- range .Langs}} <a href="/lang/{{.}}" rel="nofollow" hreflang="{{.}}"{{if eq . $.Lang}} aria-current="true"{{end}}>{{.}}</a>{{end}}
 </nav></header>
@@ -64,10 +64,20 @@ var siteLabels = map[string]labels{
 }
 
 type homePage struct {
-	Lang   string
-	Langs  []string
-	Labels labels
-	Hero   fields // nil until the Hero is published
+	Lang    string
+	Langs   []string
+	Labels  labels
+	Hero    fields // nil until the Hero is published
+	Preview bool   // a draft shown to the owner, kept out of search
+}
+
+// renderHome writes the Home page with the given Hero.
+func renderHome(w http.ResponseWriter, lang string, hero fields, preview bool) {
+	p := homePage{Lang: lang, Langs: langs, Labels: siteLabels[lang], Hero: hero, Preview: preview}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := sitePages.ExecuteTemplate(w, "home", p); err != nil {
+		log.Printf("render home: %v", err)
+	}
 }
 
 // siteHandler registers the public site on mux. It reads only published Content.
@@ -100,11 +110,7 @@ func siteHandler(mux *http.ServeMux, c content) {
 				http.Error(w, "internal error", http.StatusInternalServerError)
 				return
 			}
-			p := homePage{Lang: lang, Langs: langs, Labels: siteLabels[lang], Hero: hero}
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			if err := sitePages.ExecuteTemplate(w, "home", p); err != nil {
-				log.Printf("render home: %v", err)
-			}
+			renderHome(w, lang, hero, false)
 		})
 	}
 }
