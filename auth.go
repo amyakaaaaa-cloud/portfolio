@@ -220,6 +220,7 @@ var adminPages = template.Must(template.New("").Parse(`
 
 {{define "home"}}{{template "head" "Админка"}}
 <h1>Админка</h1>
+<p><a href="/admin/review">Проверить</a></p>
 <p><a href="/admin/hero/ru">Герой</a></p>
 <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.}}"><button>Выйти</button></form>
 </body></html>{{end}}
