@@ -100,14 +100,20 @@ func (c content) setNote(ctx context.Context, id int64, slug, day, tags string) 
 	n.ID = id
 	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
 		var old string
-		var onSite bool
+		var onSite, same bool
 		err := tx.QueryRow(ctx, `
-			SELECT slug, EXISTS (SELECT 1 FROM translations WHERE entry = 'note-' || id AND published_version IS NOT NULL)
-			FROM notes WHERE id = $1 FOR UPDATE`, n.ID).Scan(&old, &onSite)
+			SELECT slug, (slug, day, tags) = ($2, $3::date, $4), EXISTS (SELECT 1 FROM translations WHERE entry = 'note-' || id AND published_version IS NOT NULL)
+			FROM notes WHERE id = $1 FOR UPDATE`, n.ID, n.Slug, n.Day, n.Tags).Scan(&old, &same, &onSite)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errUnknown
 		}
 		if err != nil {
+			return err
+		}
+		if same {
+			return nil
+		}
+		if err := touch(ctx, tx, n.Entry()); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE notes SET slug = $2, day = $3, tags = $4 WHERE id = $1`, n.ID, n.Slug, n.Day, n.Tags); err != nil {
@@ -258,6 +264,7 @@ func markdownTutuq(src string) string {
 
 // blogPage is the list of Notes in one language, or of those with Tag.
 type blogPage struct {
+	seo
 	Lang, Title, Tag string
 	Switch           []langLink
 	Labels           labels
@@ -266,6 +273,9 @@ type blogPage struct {
 	OG               string // the address of the OG picture
 	NoIndex          bool
 }
+
+// Template names the template of the page.
+func (blogPage) Template() string { return "blog" }
 
 // blog gathers the list; for a tag without published Notes in lang it returns errUnknown.
 func blog(ctx context.Context, c content, lang, tag string) (blogPage, error) {
@@ -276,7 +286,7 @@ func blog(ctx context.Context, c content, lang, tag string) (blogPage, error) {
 		path += "tag/" + tag
 		p.Title = "#" + tag
 	}
-	p.Title += " — " + siteName
+	p.Title += " — " + p.Labels.Owner
 	p.OG = ogAddress("blog", lang, blogForOG(lang))
 	for _, l := range langs {
 		notes, err := c.publishedNotes(ctx, l, tag)
@@ -286,13 +296,26 @@ func blog(ctx context.Context, c content, lang, tag string) (blogPage, error) {
 		if l == lang {
 			p.Notes = notes
 		}
-		p.Switch = append(p.Switch, langLink{Lang: l, Href: "/lang/" + l + "?next=/" + l + path, Missing: len(notes) == 0})
+		p.Switch = append(p.Switch, langLink{Lang: l, Href: "/lang/" + l + "?next=/" + l + path, Path: "/" + l + path, Missing: len(notes) == 0})
 	}
 	if tag != "" && len(p.Notes) == 0 {
 		return p, errUnknown
 	}
 	p.Blog = len(p.Notes) > 0
 	p.NoIndex = tag != "" || !p.Blog
+	if !p.NoIndex {
+		p.address(lang, p.Switch)
+	}
+	var titles []string
+	for _, n := range p.Notes {
+		titles = append(titles, n.Text["title"])
+	}
+	p.Description = snippet(strings.Join(titles, " · "))
+	steps := []crumb{{p.Labels.Blog, pagePath(lang, "note", "")}}
+	if tag != "" {
+		steps = append(steps, crumb{"#" + tag, "/" + lang + path})
+	}
+	p.Schema = graph(breadcrumbs(lang, steps...))
 	return p, nil
 }
 
@@ -322,7 +345,7 @@ type rssFeed struct {
 
 // feed is the RSS of lang with the full text of every published Note.
 func feed(ctx context.Context, c content, lang string) ([]byte, error) {
-	title := siteLabels[lang].Blog + " — " + siteName
+	title := siteLabels[lang].Blog + " — " + siteLabels[lang].Owner
 	f := rssFeed{Version: "2.0", Title: title, Description: title, Link: siteOrigin + "/" + lang + "/blog/", Language: lang}
 	notes, err := c.publishedNotes(ctx, lang, "")
 	if err != nil {

@@ -24,7 +24,7 @@ import (
 	"golang.org/x/image/math/fixed"
 )
 
-// siteName ends the page titles and signs the automatic OG pictures.
+// siteName signs the automatic OG pictures.
 const siteName = "Amir Yusupov"
 
 // The fonts are static cuts of the variable ones, see README: x/image cannot pick a weight.

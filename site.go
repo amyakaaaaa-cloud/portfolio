@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"html/template"
@@ -42,7 +43,18 @@ var sitePages = template.Must(template.New("").Funcs(siteFuncs).Parse(`
 {{define "top"}}<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">{{if .NoIndex}}<meta name="robots" content="noindex">{{end}}<title>{{.Title}}</title>
-{{with .OG}}<meta property="og:image" content="{{.}}">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:type" content="{{if eq .Template "note"}}article{{else}}website{{end}}">
+<meta property="og:locale" content="{{.Labels.Locale}}">
+<meta property="og:site_name" content="{{.Labels.Owner}}">
+{{with .Description}}<meta name="description" content="{{.}}">
+<meta property="og:description" content="{{.}}">
+{{end}}{{with .OG}}<meta property="og:image" content="{{.}}">
+{{end}}{{with .Canonical}}<link rel="canonical" href="{{.}}">
+<meta property="og:url" content="{{.}}">
+{{end}}{{range .Alternates}}<link rel="alternate" hreflang="{{.Lang}}" href="{{origin}}{{.Path}}">
+{{end}}{{if and .Canonical (eq .Template "home")}}<link rel="alternate" hreflang="x-default" href="{{origin}}/">
+{{end}}{{with .Schema}}<script type="application/ld+json">{{.}}</script>
 {{end}}<link rel="alternate" type="application/rss+xml" href="/{{.Lang}}/blog/rss.xml">
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <style>
@@ -195,8 +207,9 @@ st.textContent=names.length?st.dataset.label+": "+names.join(", "):""})}</script
 {{template "bottom" .}}{{end}}
 `))
 
-// siteFuncs format Contacts for links.
+// siteFuncs format addresses and Contacts for links.
 var siteFuncs = template.FuncMap{
+	"origin": func() string { return siteOrigin },
 	// dial keeps the digits and a leading + of a phone number, for a tel: link.
 	"dial": func(phone string) string {
 		return strings.Map(func(r rune) rune {
@@ -238,6 +251,9 @@ type labels struct {
 	Blog, LastNotes, AllNotes, NoNotes                                           string
 	Demo, Concept                                                                string // captions of pictures
 	DayFormat                                                                    string // a time layout
+	Owner                                                                        string // the owner's name, which ends page titles
+	HomeTitle                                                                    string // the Home title after the name
+	Locale                                                                       string // for Open Graph
 }
 
 var siteLabels = map[string]labels{
@@ -247,26 +263,30 @@ var siteLabels = map[string]labels{
 		Role: "Роль", Years: "Годы", Stack: "Стек", Status: "Статус",
 		Task: "Задача", Actions: "Действия", Result: "Результат", Why: "Зачем сделал", Features: "Что умеет", Design: "Как устроен",
 		Skills: "Навыки: нажмите, чтобы увидеть, где применял", UsedIn: "Применял здесь",
-		Blog: "Заметки", LastNotes: "Последние заметки", AllNotes: "Все заметки", NoNotes: "Заметок пока нет.", Demo: "демо-данные", Concept: "концепт", DayFormat: "02.01.2006"},
+		Blog: "Заметки", LastNotes: "Последние заметки", AllNotes: "Все заметки", NoNotes: "Заметок пока нет.", Demo: "демо-данные", Concept: "концепт", DayFormat: "02.01.2006",
+		Owner: "Амир Юсупов", HomeTitle: "автоматизация и управление IT-проектами", Locale: "ru_RU"},
 	"en": {Contact: "Contact", Resume: "Résumé PDF", Path: "Path", Principles: "Principles", Contacts: "Contacts",
 		Open: "Open to offers", Menu: "Sections", Theme: "Theme", Email: "Email", Phone: "Phone",
 		Works: "Projects and cases", Personal: "Personal", ForWork: "For work", More: "Read more", NoTranslation: "no translation",
 		Role: "Role", Years: "Years", Stack: "Stack", Status: "Status",
 		Task: "Task", Actions: "Actions", Result: "Result", Why: "Why I built it", Features: "What it does", Design: "How it works",
 		Skills: "Skills: press one to see where I used it", UsedIn: "Used in",
-		Blog: "Notes", LastNotes: "Latest notes", AllNotes: "All notes", NoNotes: "No notes yet.", Demo: "demo data", Concept: "concept", DayFormat: "Jan 2, 2006"},
+		Blog: "Notes", LastNotes: "Latest notes", AllNotes: "All notes", NoNotes: "No notes yet.", Demo: "demo data", Concept: "concept", DayFormat: "Jan 2, 2006",
+		Owner: "Amir Yusupov", HomeTitle: "automation and IT project management", Locale: "en_US"},
 	"uz": {Contact: "Boğlanish", Resume: "Rezyume PDF", Path: "Yöl", Principles: "Tamoyillar", Contacts: "Kontaktlar",
 		Open: "Takliflarga oçiq", Menu: "Bölimlar", Theme: "Mavzu", Email: "Poçta", Phone: "Telefon",
 		Works: "Loyihalar va keyslar", Personal: "Şaxsiy", ForWork: "Iş uçun", More: "Batafsil", NoTranslation: "tarjima yöq",
 		Role: "Rol", Years: "Yillar", Stack: "Stek", Status: "Holat",
 		Task: "Vazifa", Actions: "Harakatlar", Result: "Natija", Why: "Nega qildim", Features: "Nima qila oladi", Design: "Qanday tuzilgan",
 		Skills: "Könikmalar: qayerda qöllaganimni köriş uçun bosing", UsedIn: "Qöllangan joylar",
-		Blog: "Qaydlar", LastNotes: "Söngi qaydlar", AllNotes: "Barça qaydlar", NoNotes: "Hozirça qaydlar yöq.", Demo: "demo maʼlumotlar", Concept: "konsept", DayFormat: "02.01.2006"},
+		Blog: "Qaydlar", LastNotes: "Söngi qaydlar", AllNotes: "Barça qaydlar", NoNotes: "Hozirça qaydlar yöq.", Demo: "demo maʼlumotlar", Concept: "konsept", DayFormat: "02.01.2006",
+		Owner: "Amir Yusupov", HomeTitle: "avtomatlaştiriş va IT loyihalarni boşqariş", Locale: "uz_UZ"},
 }
 
 // langLink is one language in the header switcher; Missing: no Translation, shown inactive.
 type langLink struct {
 	Lang, Href string
+	Path       string // the page itself; Href goes there through the switcher
 	Missing    bool
 }
 
@@ -277,6 +297,7 @@ type skillButton struct {
 }
 
 type homePage struct {
+	seo
 	Lang, Title string
 	Switch      []langLink
 	Labels      labels
@@ -294,6 +315,7 @@ type homePage struct {
 
 // recordPage is the page of one Case, Project or Note in one language.
 type recordPage struct {
+	seo
 	Lang, Title, Kind string
 	Switch            []langLink
 	Labels            labels
@@ -305,6 +327,9 @@ type recordPage struct {
 }
 
 // Template names the template of the page.
+func (homePage) Template() string { return "home" }
+
+// Template names the template of the page.
 func (p recordPage) Template() string {
 	if p.Kind == "note" {
 		return "note"
@@ -314,9 +339,10 @@ func (p recordPage) Template() string {
 
 // home gathers the Home page in lang from published Content; the entry named by draft shows its newest version instead.
 func home(ctx context.Context, c content, lang, draft string) (homePage, error) {
-	p := homePage{Lang: lang, Title: siteName, Labels: siteLabels[lang], NoIndex: draft != ""}
+	l := siteLabels[lang]
+	p := homePage{Lang: lang, Title: l.Owner + " — " + l.HomeTitle, Labels: l, NoIndex: draft != ""}
 	for _, l := range langs {
-		p.Switch = append(p.Switch, langLink{Lang: l, Href: "/lang/" + l})
+		p.Switch = append(p.Switch, langLink{Lang: l, Href: "/lang/" + l, Path: "/" + l + "/"})
 	}
 	text := func(entry string) (fields, error) {
 		if entry != draft {
@@ -332,8 +358,11 @@ func home(ctx context.Context, c content, lang, draft string) (homePage, error) 
 	if p.Hero, err = text("hero"); err != nil {
 		return p, err
 	}
+	p.Title = cmp.Or(p.Hero["seo_title"], p.Title)
+	p.Description = cmp.Or(withoutPhone(p.Hero["seo_description"]), snippet(p.Hero["subtitle"]))
 	if draft == "" && p.Hero != nil {
 		p.OG = ogAddress("hero", lang, p.Hero)
+		p.address(lang, p.Switch) // the Hero is on the site in every language or in none
 	}
 	if p.Principles, err = text("principles"); err != nil {
 		return p, err
@@ -387,6 +416,9 @@ func home(ctx context.Context, c content, lang, draft string) (homePage, error) 
 			p.Path = append(p.Path, f)
 		}
 	}
+	if draft == "" {
+		p.Schema = p.schema()
+	}
 	return p, err
 }
 
@@ -409,7 +441,8 @@ func buildPage(ctx context.Context, c content, lang, entry, slug string, preview
 			p.Text = f
 		}
 		// The switcher stays on this page in the other language and remembers the choice.
-		p.Switch = append(p.Switch, langLink{Lang: l, Href: "/lang/" + l + "?next=" + pagePath(l, kind, slug), Missing: f == nil})
+		path := pagePath(l, kind, slug)
+		p.Switch = append(p.Switch, langLink{Lang: l, Href: "/lang/" + l + "?next=" + path, Path: path, Missing: f == nil})
 	}
 	if kind == "note" {
 		n, err := c.note(ctx, id)
@@ -418,9 +451,12 @@ func buildPage(ctx context.Context, c content, lang, entry, slug string, preview
 		}
 		p.Day, p.Tags = n.Day, n.Tags
 	}
-	p.Title = p.Text["title"] + " — " + siteName
+	p.Title = cmp.Or(p.Text["seo_title"], p.Text["title"]+" — "+p.Labels.Owner)
+	p.Description = cmp.Or(withoutPhone(p.Text["seo_description"]), snippet(cmp.Or(p.Text["summary"], plainText(p.Text["body"]))), p.Text["title"])
 	if !preview {
+		p.address(lang, p.Switch)
 		p.OG = ogAddress(entry, lang, p.Text)
+		p.Schema = p.schema()
 	}
 	return p, nil
 }
@@ -459,6 +495,7 @@ func siteHandler(mux *http.ServeMux, c content) {
 		http.Redirect(w, r, next, http.StatusFound)
 	})
 	mux.HandleFunc("GET /og/{lang}/{name}", ogHandler(c))
+	seoRoutes(mux, c)
 	for _, lang := range langs {
 		// Each language page shows itself as it is, whatever the cookie or browser says.
 		mux.HandleFunc("GET /"+lang+"/{$}", func(w http.ResponseWriter, r *http.Request) {
