@@ -253,6 +253,8 @@ var adminPages = template.Must(template.New("").Parse(`
 <h1>Админка</h1>
 <p><a href="/admin/review">Проверить</a></p>
 <p><a href="/admin/hero/ru">Герой</a></p>
+<p><a href="/admin/experience">Опыт и Путь</a></p>
+<p><a href="/admin/principles/ru">Принципы</a></p>
 <form method="post" action="/admin/logout"><input type="hidden" name="csrf" value="{{.}}"><button>Выйти</button></form>
 </body></html>{{end}}
 `))

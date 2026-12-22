@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"html/template"
 	"log"
 	"net/http"
@@ -37,7 +38,17 @@ func preferredLang(header string) string {
 var sitePages = template.Must(template.New("").Parse(`
 {{define "home"}}<!DOCTYPE html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">{{if .Preview}}<meta name="robots" content="noindex">{{end}}<title>Amir Yusupov</title></head><body>
+<meta name="viewport" content="width=device-width, initial-scale=1">{{if .Preview}}<meta name="robots" content="noindex">{{end}}<title>Amir Yusupov</title>
+<style>
+html{scroll-behavior:smooth}
+.track{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;list-style:none;padding:0}
+.track li{flex:0 0 min(80vw,320px);scroll-snap-align:start}
+.creed{list-style:none;padding:0}
+.creed li{min-height:100vh;min-height:100svh;display:flex;flex-direction:column;justify-content:center}
+.track li,.creed li{animation:rise .6s ease-out both}
+@keyframes rise{from{opacity:0;transform:translateY(24px)}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
 <header><nav aria-label="Язык / Language / Til">
 {{- range .Langs}} <a href="/lang/{{.}}" rel="nofollow" hreflang="{{.}}"{{if eq . $.Lang}} aria-current="true"{{end}}>{{.}}</a>{{end}}
 </nav></header>
@@ -50,30 +61,75 @@ var sitePages = template.Must(template.New("").Parse(`
 <p>{{.subtitle}}</p>
 <p><a class="btn" href="#contacts">{{$.Labels.Contact}}</a> <a class="btn" href="/{{$.Lang}}/resume.pdf">{{$.Labels.Resume}}</a></p></div>
 </section>{{end}}
+{{with .Path}}<section class="path" id="path"><h2>{{$.Labels.Path}}</h2><ol class="track">
+{{range .}}<li><b>{{.when}}</b><h3>{{.title}}</h3><p>{{.text}}</p></li>
+{{end}}</ol></section>{{end}}
+{{with .Principles}}<section class="principles" id="principles"><h2>{{$.Labels.Principles}}</h2><ol class="creed">
+<li><h3>{{.title1}}</h3><p>{{.text1}}</p></li>
+<li><h3>{{.title2}}</h3><p>{{.text2}}</p></li>
+<li><h3>{{.title3}}</h3><p>{{.text3}}</p></li>
+</ol></section>{{end}}
 </main>
 </body></html>{{end}}
 `))
 
 // labels are the site's own words, which live in code rather than in Content.
-type labels struct{ Contact, Resume string }
+type labels struct{ Contact, Resume, Path, Principles string }
 
 var siteLabels = map[string]labels{
-	"ru": {"Связаться", "Резюме PDF"},
-	"en": {"Contact", "Résumé PDF"},
-	"uz": {"Boğlanish", "Rezyume PDF"},
+	"ru": {"Связаться", "Резюме PDF", "Путь", "Принципы"},
+	"en": {"Contact", "Résumé PDF", "Path", "Principles"},
+	"uz": {"Boğlanish", "Rezyume PDF", "Yöl", "Tamoyillar"},
 }
 
 type homePage struct {
-	Lang    string
-	Langs   []string
-	Labels  labels
-	Hero    fields // nil until the Hero is published
-	Preview bool   // a draft shown to the owner, kept out of search
+	Lang       string
+	Langs      []string
+	Labels     labels
+	Hero       fields   // nil until the Hero is published
+	Path       []fields // published records marked for the Path, in the owner's order
+	Principles fields   // nil until published
+	Preview    bool     // a draft shown to the owner, kept out of search
 }
 
-// renderHome writes the Home page with the given Hero.
-func renderHome(w http.ResponseWriter, lang string, hero fields, preview bool) {
-	p := homePage{Lang: lang, Langs: langs, Labels: siteLabels[lang], Hero: hero, Preview: preview}
+// home gathers the Home page in lang from published Content; the entry named by draft shows its newest version instead.
+func home(ctx context.Context, c content, lang, draft string) (homePage, error) {
+	p := homePage{Lang: lang, Langs: langs, Labels: siteLabels[lang], Preview: draft != ""}
+	text := func(entry string) (fields, error) {
+		if entry != draft {
+			return c.published(ctx, entry, lang)
+		}
+		f, st, err := c.draft(ctx, entry, lang)
+		if st == statusNone {
+			f = nil
+		}
+		return f, err
+	}
+	var err error
+	if p.Hero, err = text("hero"); err != nil {
+		return p, err
+	}
+	if p.Principles, err = text("principles"); err != nil {
+		return p, err
+	}
+	entries, err := c.pathEntries(ctx)
+	if _, isExp := experienceID(draft); isExp && !slices.Contains(entries, draft) {
+		entries = append(entries, draft) // a Résumé-only record still shows in its own preview
+	}
+	for _, e := range entries {
+		f, err := text(e)
+		if err != nil {
+			return p, err
+		}
+		if f != nil {
+			p.Path = append(p.Path, f)
+		}
+	}
+	return p, err
+}
+
+// renderHome writes the Home page.
+func renderHome(w http.ResponseWriter, p homePage) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := sitePages.ExecuteTemplate(w, "home", p); err != nil {
 		log.Printf("render home: %v", err)
@@ -104,13 +160,13 @@ func siteHandler(mux *http.ServeMux, c content) {
 	for _, lang := range langs {
 		// Each language page shows itself as it is, whatever the cookie or browser says.
 		mux.HandleFunc("GET /"+lang+"/{$}", func(w http.ResponseWriter, r *http.Request) {
-			hero, err := c.published(r.Context(), "hero", lang)
+			p, err := home(r.Context(), c, lang, "")
 			if err != nil {
 				log.Printf("home %s: %v", lang, err)
 				http.Error(w, "internal error", http.StatusInternalServerError)
 				return
 			}
-			renderHome(w, lang, hero, false)
+			renderHome(w, p)
 		})
 	}
 }

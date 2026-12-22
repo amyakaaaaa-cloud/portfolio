@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,7 +20,27 @@ type fields map[string]string
 
 // entryFields lists each entry's fields; every one must be filled to publish.
 var entryFields = map[string][]string{
-	"hero": {"name", "title", "subtitle"},
+	"hero":       {"name", "title", "subtitle"},
+	"principles": {"title1", "text1", "title2", "text2", "title3", "text3"},
+}
+
+// experienceFields are the fields of one Experience record, entry "exp-<id>".
+var experienceFields = []string{"when", "title", "text"}
+
+// experienceID returns the record id of an Experience entry; only the canonical "exp-<id>" counts.
+func experienceID(entry string) (int64, bool) {
+	s, ok := strings.CutPrefix(entry, "exp-")
+	id, err := strconv.ParseInt(s, 10, 64)
+	return id, ok && err == nil && id > 0 && strconv.FormatInt(id, 10) == s
+}
+
+// fieldsOf returns the entry's fields, false for an unknown entry.
+func fieldsOf(entry string) ([]string, bool) {
+	if _, ok := experienceID(entry); ok {
+		return experienceFields, true
+	}
+	f, ok := entryFields[entry]
+	return f, ok
 }
 
 // incompleteError says which languages block a publish.
@@ -81,7 +102,7 @@ func (c content) ownerOnly() error {
 }
 
 func known(entry, lang string) bool {
-	_, ok := entryFields[entry]
+	_, ok := fieldsOf(entry)
 	return ok && slices.Contains(langs, lang)
 }
 
@@ -93,11 +114,21 @@ func (c content) saveDraft(ctx context.Context, entry, lang string, in fields) e
 	if !known(entry, lang) {
 		return errUnknown
 	}
+	names, _ := fieldsOf(entry)
 	f := fields{}
-	for _, name := range entryFields[entry] {
+	for _, name := range names {
 		f[name] = normalize(lang, in[name])
 	}
 	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
+		if id, ok := experienceID(entry); ok {
+			var exists bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM experience WHERE id = $1)`, id).Scan(&exists); err != nil {
+				return err
+			}
+			if !exists {
+				return errUnknown
+			}
+		}
 		if _, err := tx.Exec(ctx, `INSERT INTO translations (entry, lang) VALUES ($1, $2) ON CONFLICT DO NOTHING`, entry, lang); err != nil {
 			return err
 		}
@@ -137,7 +168,7 @@ func (c content) publish(ctx context.Context, entry string) error {
 	if err := c.ownerOnly(); err != nil {
 		return err
 	}
-	names, ok := entryFields[entry]
+	names, ok := fieldsOf(entry)
 	if !ok {
 		return errUnknown
 	}
@@ -225,7 +256,8 @@ func (c content) publishDraft(ctx context.Context, entry, lang string, id int64)
 		if err := tx.QueryRow(ctx, `SELECT fields FROM versions WHERE id = $1`, id).Scan(&f); err != nil {
 			return err
 		}
-		if slices.ContainsFunc(entryFields[entry], func(n string) bool { return f[n] == "" }) {
+		names, _ := fieldsOf(entry)
+		if slices.ContainsFunc(names, func(n string) bool { return f[n] == "" }) {
 			return incompleteError{[]string{lang}}
 		}
 		// shortcut: like publish, assumes every entry needs all languages; one-language entries will skip this.
@@ -342,4 +374,100 @@ func (c content) queue(ctx context.Context) ([]review, error) {
 		}
 	}
 	return items, err
+}
+
+// Names lists the entry's fields in order, for the admin.
+func (r review) Names() []string { return fieldNames(r.Entry) }
+
+// fieldNames lists the entry's fields, none for an unknown entry.
+func fieldNames(entry string) []string {
+	n, _ := fieldsOf(entry)
+	return n
+}
+
+// experienceRecord is one Experience record as the admin lists it.
+type experienceRecord struct {
+	ID     int64
+	InPath bool
+	RU     fields // the newest RU text, empty if none
+}
+
+// Entry names the record's Translations.
+func (e experienceRecord) Entry() string { return "exp-" + strconv.FormatInt(e.ID, 10) }
+
+// addExperience appends an empty record at the end of the list and returns its id.
+func (c content) addExperience(ctx context.Context) (int64, error) {
+	if err := c.ownerOnly(); err != nil {
+		return 0, err
+	}
+	var id int64
+	err := pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
+		// The lock keeps two adds from taking the same position.
+		if _, err := tx.Exec(ctx, `LOCK TABLE experience IN SHARE ROW EXCLUSIVE MODE`); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `INSERT INTO experience (position) SELECT coalesce(max(position), 0) + 1 FROM experience RETURNING id`).Scan(&id)
+	})
+	return id, err
+}
+
+// setInPath says whether the record shows in the Path on the Home page or only in the Résumé PDF.
+func (c content) setInPath(ctx context.Context, id int64, inPath bool) error {
+	if err := c.ownerOnly(); err != nil {
+		return err
+	}
+	tag, err := c.pool.Exec(ctx, `UPDATE experience SET in_path = $2 WHERE id = $1`, id, inPath)
+	if err == nil && tag.RowsAffected() == 0 {
+		return errUnknown
+	}
+	return err
+}
+
+// moveExperience swaps the record with its neighbour above (by -1) or below (by +1); at either end nothing changes.
+func (c content) moveExperience(ctx context.Context, id int64, by int) error {
+	if err := c.ownerOnly(); err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, c.pool, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT id, position FROM experience ORDER BY position FOR UPDATE`)
+		if err != nil {
+			return err
+		}
+		type rec struct{ ID, Position int64 }
+		list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[rec])
+		if err != nil {
+			return err
+		}
+		i := slices.IndexFunc(list, func(r rec) bool { return r.ID == id })
+		if i < 0 {
+			return errUnknown
+		}
+		j := i + by
+		if j < 0 || j >= len(list) {
+			return nil
+		}
+		_, err = tx.Exec(ctx, `UPDATE experience SET position = CASE id WHEN $1 THEN $4::bigint ELSE $3::bigint END WHERE id IN ($1, $2)`,
+			list[i].ID, list[j].ID, list[i].Position, list[j].Position)
+		return err
+	})
+}
+
+// experience lists every record in order with its newest RU text.
+func (c content) experience(ctx context.Context) ([]experienceRecord, error) {
+	rows, err := c.pool.Query(ctx, `
+		SELECT e.id, e.in_path, coalesce((SELECT fields FROM versions WHERE entry = 'exp-' || e.id AND lang = 'ru' ORDER BY id DESC LIMIT 1), '{}')
+		FROM experience e ORDER BY e.position`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[experienceRecord])
+}
+
+// pathEntries lists the entries of the records shown in the Path, in order.
+func (c content) pathEntries(ctx context.Context) ([]string, error) {
+	rows, err := c.pool.Query(ctx, `SELECT 'exp-' || id FROM experience WHERE in_path ORDER BY position`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }

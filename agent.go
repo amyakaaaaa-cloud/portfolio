@@ -59,7 +59,7 @@ func agentAPI(a auth, c content) http.Handler {
 			if st != statusDraft && st != statusEdited {
 				draft = nil
 			}
-			writeJSON(w, http.StatusOK, agentText{entry, lang, entryFields[entry], string(st), pub, draft})
+			writeJSON(w, http.StatusOK, agentText{entry, lang, fieldNames(entry), string(st), pub, draft})
 		}
 	})
 	mux.HandleFunc("PUT /api/agent/{entry}/{lang}", func(w http.ResponseWriter, r *http.Request) {
@@ -69,9 +69,9 @@ func agentAPI(a auth, c content) http.Handler {
 			apiError(w, http.StatusBadRequest, "body must be a JSON object of text fields")
 			return
 		}
-		for _, name := range entryFields[entry] {
+		for _, name := range fieldNames(entry) {
 			if _, ok := in[name]; !ok { // a missing field would silently wipe the text
-				apiError(w, http.StatusUnprocessableEntity, "send every field: "+strings.Join(entryFields[entry], ", "))
+				apiError(w, http.StatusUnprocessableEntity, "send every field: "+strings.Join(fieldNames(entry), ", "))
 				return
 			}
 		}
