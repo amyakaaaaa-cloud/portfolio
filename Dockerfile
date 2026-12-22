@@ -3,7 +3,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 # Only sources are copied, so no local secrets can end up in the image.
-COPY *.go ./
+COPY *.go portrait.webp ./
 COPY migrations ./migrations
 COPY fonts ./fonts
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /site . && mkdir /images

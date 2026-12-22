@@ -93,3 +93,18 @@ func TestLanguagePagesNeverRedirect(t *testing.T) {
 		t.Errorf("GET /de/ = %d, want 404", res.StatusCode)
 	}
 }
+
+func TestFontsAndPortraitReachTheBrowser(t *testing.T) {
+	base, _ := ownerApp(t)
+	for path, want := range map[string]string{"/fonts/sofia.ttf": "font/ttf", "/fonts/golos.ttf": "font/ttf", "/portrait.webp": "image/webp"} {
+		res, _ := send(t, "GET", base+path, nil, nil)
+		if got := res.Header.Get("Content-Type"); res.StatusCode != http.StatusOK || got != want {
+			t.Errorf("GET %s = %d %q, want 200 %q", path, res.StatusCode, got, want)
+		}
+	}
+	for _, page := range []string{"/ru/", "/admin/login"} {
+		if _, body := send(t, "GET", base+page, nil, nil); !strings.Contains(body, "src:url(/fonts/golos.ttf)") {
+			t.Errorf("%s does not load the fonts", page)
+		}
+	}
+}

@@ -247,7 +247,7 @@ func (a auth) owner(next func(w http.ResponseWriter, r *http.Request, csrf strin
 }
 
 var adminPages = template.Must(template.New("").Parse(`
-{{define "theme"}}:root{--bg:#dededb;--card:#f6f6f3;--ink:#0b0b0b;--muted:#565654;--rule:#cbcbc7;--accent:#b8123a;--on:#fff;--f1:#fff;--f2:#cfcfcb;--f3:#a9a9a5;--edge:#85857f;--floor:#dcdcd8;color-scheme:light}
+{{define "theme"}}`+fontFaces+`:root{--bg:#dededb;--card:#f6f6f3;--ink:#0b0b0b;--muted:#565654;--rule:#cbcbc7;--accent:#b8123a;--on:#fff;--f1:#fff;--f2:#cfcfcb;--f3:#a9a9a5;--edge:#85857f;--floor:#dcdcd8;color-scheme:light}
 @media (prefers-color-scheme:dark){:root{--bg:#050505;--card:#141414;--ink:#fff;--muted:#a3a3a3;--rule:#292929;--accent:#f5304f;--on:#0b0b0b;--f1:#2b3138;--f2:#171b20;--f3:#0d1013;--edge:#454d56;--floor:#1c2126;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Golos Text",system-ui,sans-serif}
