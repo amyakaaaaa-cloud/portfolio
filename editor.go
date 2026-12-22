@@ -12,7 +12,7 @@ import (
 
 var _ = template.Must(adminPages.Parse(`
 {{define "entry"}}{{template "head" (print .Title " — " .LangUpper)}}
-<p><a href="/admin/">Админка</a>{{if .Experience}} · <a href="/admin/experience">Опыт</a>{{end}}{{if .Work}} · <a href="/admin/works">Кейсы и Проекты</a>{{end}}{{if .Skill}} · <a href="/admin/skills">Навыки</a>{{end}}</p>
+<p><a href="/admin/">Админка</a>{{if .Experience}} · <a href="/admin/experience">Опыт</a>{{end}}{{if .Work}} · <a href="/admin/works">Кейсы и Проекты</a>{{end}}{{if .Note}} · <a href="/admin/notes">Заметки</a>{{end}}{{if .Skill}} · <a href="/admin/skills">Навыки</a>{{end}}</p>
 <h1>{{.Title}} — {{.LangUpper}}</h1>
 <nav>{{range .Langs}} <a href="/admin/{{$.Entry}}/{{.}}"{{if eq . $.Lang}} aria-current="page"{{end}}>{{.}}</a>{{end}}</nav>
 {{with .Error}}<p role="alert">{{.}}</p>{{end}}
@@ -21,14 +21,14 @@ var _ = template.Must(adminPages.Parse(`
 {{range .Fields}}<p>{{index $.RU .Name}}</p>{{end}}</section>{{end}}
 <form method="post" action="/admin/{{.Entry}}/{{.Lang}}">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-{{range .Fields}}<p><label>{{.Label}} {{if .Long}}<textarea name="{{.Name}}" rows="4">{{.Value}}</textarea>{{else}}<input name="{{.Name}}" value="{{.Value}}">{{end}}</label></p>
+{{range .Fields}}<p><label>{{.Label}} {{if .Long}}<textarea name="{{.Name}}" rows="{{if eq .Name "body"}}24{{else}}4{{end}}">{{.Value}}</textarea>{{else}}<input name="{{.Name}}" value="{{.Value}}">{{end}}</label></p>
 {{end}}<p><button>Сохранить черновик</button></p>
 </form>
 <form method="post" action="/admin/{{.Entry}}/publish">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}">
-<p><button>Опубликовать {{if .Work}}{{.LangUpper}}{{else}}RU, EN и UZ{{end}}</button></p>
+<p><button>Опубликовать {{if .Alone}}{{.LangUpper}}{{else}}RU, EN и UZ{{end}}</button></p>
 </form>
-{{if and .Work .OnSite}}<form method="post" action="/admin/{{.Entry}}/unpublish">
+{{if and .Alone .OnSite}}<form method="post" action="/admin/{{.Entry}}/unpublish">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}">
 <p><button>Снять с публикации {{.LangUpper}}</button> Страница пропадёт с сайта, текст и версии останутся.</p>
 </form>{{end}}
@@ -117,7 +117,8 @@ type field struct {
 
 type entryEditor struct {
 	Entry, Title, Lang, LangUpper, CSRF, Error string
-	Experience, Work, Skill, OnSite            bool
+	Experience, Work, Note, Skill, OnSite      bool
+	Alone                                      bool // each language publishes by itself
 	Status                                     translationStatus
 	Langs                                      []string
 	Fields                                     []field
@@ -161,10 +162,11 @@ var fieldLabels = map[string]string{
 	"role": "Роль", "years": "Годы", "stack": "Стек", "status": "Статус, честно: в работе, заморожен, закрыт…",
 	"summary": "Описание для панели на Главной", "task": "Задача", "actions": "Действия", "result": "Результат",
 	"why": "Зачем сделал", "features": "Что умеет", "design": "Как устроен", "skill": "Навык",
+	"body": "Текст, Markdown; картинка: ![описание](адрес)",
 }
 
 // longFields are paragraphs in the editor besides the text… ones.
-var longFields = map[string]bool{"summary": true, "task": true, "actions": true, "result": true, "why": true, "features": true, "design": true}
+var longFields = map[string]bool{"summary": true, "task": true, "actions": true, "result": true, "why": true, "features": true, "design": true, "body": true}
 
 // entryTitle names any entry in the admin.
 func entryTitle(entry string) string {
@@ -174,8 +176,8 @@ func entryTitle(entry string) string {
 	if id, ok := skillID(entry); ok {
 		return "Навык, запись " + strconv.FormatInt(id, 10)
 	}
-	if kind, id, ok := workOf(entry); ok {
-		return map[string]string{"case": "Кейс", "project": "Проект"}[kind] + ", запись " + strconv.FormatInt(id, 10)
+	if kind, id, ok := pageOf(entry); ok {
+		return map[string]string{"case": "Кейс", "project": "Проект", "note": "Заметка"}[kind] + ", запись " + strconv.FormatInt(id, 10)
 	}
 	return entryTitles[entry]
 }
@@ -183,8 +185,8 @@ func entryTitle(entry string) string {
 // Title names the entry in the review queue.
 func (r review) Title() string { return entryTitle(r.Entry) }
 
-// editorRoutes serves the Editor: drafts per language, published together or, for Cases and Projects, one by one,
-// and the Experience, Cases and Projects, and Skills lists.
+// editorRoutes serves the Editor: drafts per language, published together or, for Cases, Projects and Notes, one by one,
+// and the Experience, Cases and Projects, Notes, and Skills lists.
 func editorRoutes(mux *http.ServeMux, a auth, c content) {
 	page := func(w http.ResponseWriter, r *http.Request, status int, entry, lang, csrf, problem string) {
 		draft, st, err := c.draft(r.Context(), entry, lang)
@@ -193,10 +195,10 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			return
 		}
 		_, isExp := experienceID(entry)
-		_, _, isWork := workOf(entry)
+		kind, _, alone := pageOf(entry)
 		_, isSkill := skillID(entry)
 		p := entryEditor{Entry: entry, Title: entryTitle(entry), Lang: lang, LangUpper: strings.ToUpper(lang), CSRF: csrf, Error: problem,
-			Experience: isExp, Work: isWork, Skill: isSkill, OnSite: st == statusOnSite || st == statusEdited, Status: st, Langs: langs}
+			Experience: isExp, Work: alone && kind != "note", Note: kind == "note", Alone: alone, Skill: isSkill, OnSite: st == statusOnSite || st == statusEdited, Status: st, Langs: langs}
 		names, _ := fieldsOf(entry)
 		for _, n := range names {
 			p.Fields = append(p.Fields, field{n, fieldLabels[n], draft[n], strings.HasPrefix(n, "text") || longFields[n]})
@@ -244,12 +246,12 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			lang = "ru"
 		}
 		var incomplete incompleteError
-		_, _, isWork := workOf(entry)
+		_, _, alone := pageOf(entry)
 		err := c.publish(r.Context(), entry, lang)
 		switch {
 		case errors.Is(err, errUnknown):
 			http.NotFound(w, r)
-		case errors.As(err, &incomplete) && isWork:
+		case errors.As(err, &incomplete) && alone:
 			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf, "Не опубликовано: заполните все поля "+strings.ToUpper(lang)+".")
 		case errors.As(err, &incomplete):
 			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf,
@@ -267,11 +269,11 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			http.NotFound(w, r)
 			return
 		}
-		if _, id, isWork := workOf(entry); isWork {
-			slug, err := c.slugOf(r.Context(), id)
-			var p workPage
+		if kind, id, ok := pageOf(entry); ok {
+			slug, err := c.slugOf(r.Context(), kind, id)
+			var p recordPage
 			if err == nil {
-				p, err = buildWork(r.Context(), c, lang, entry, slug, true)
+				p, err = buildPage(r.Context(), c, lang, entry, slug, true)
 			}
 			switch {
 			case errors.Is(err, errUnknown):
@@ -280,7 +282,7 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 				log.Printf("preview %s: %v", entry, err)
 				http.Error(w, "internal error", http.StatusInternalServerError)
 			default:
-				renderSite(w, "work", p)
+				renderSite(w, p.Template(), p)
 			}
 			return
 		}
@@ -434,6 +436,8 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 			http.Redirect(w, r, back, http.StatusSeeOther)
 		}
 	}))
+
+	noteRoutes(mux, a, c)
 
 	mux.HandleFunc("GET /admin/skills", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
 		list, err := c.skills(r.Context())
