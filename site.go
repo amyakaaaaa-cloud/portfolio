@@ -83,8 +83,8 @@ main>section.contacts{padding:14vh 5vw;background:var(--accent);color:var(--bg)}
 .works .lit{border-top-color:var(--accent)}.works .lit h3{color:var(--accent)}
 .mark,.off,dt{color:var(--muted)}
 .notes{list-style:none;padding:0}.notes li{padding:16px 0;border-top:1px solid var(--rule)}
-.note{max-width:72ch}.note img{max-width:100%;height:auto}.note pre,.note table{display:block;overflow-x:auto}
-.work{max-width:72ch}.work p{white-space:pre-line}
+.note{max-width:72ch}article img{max-width:100%;height:auto}article small.mark{margin-bottom:1.2em}.note pre,.note table{display:block;overflow-x:auto}
+.work{max-width:72ch}.work p{white-space:pre-line}.work .shots p{white-space:normal}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px}dd{margin:0}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body>{{end}}
@@ -109,6 +109,7 @@ const t=dark()?"light":"dark";d.dataset.theme=t;b.setAttribute("aria-pressed",t=
 <p class="mark">{{if eq .Kind "case"}}{{.Labels.ForWork}}{{else}}{{.Labels.Personal}}{{end}}</p>
 <h1>{{.Text.title}}</h1>
 {{template "facts" .}}
+{{with .Text.images}}<div class="shots">{{markdown . $.Lang}}</div>{{end}}
 {{if eq .Kind "case"}}<h2>{{.Labels.Task}}</h2><p>{{.Text.task}}</p><h2>{{.Labels.Actions}}</h2><p>{{.Text.actions}}</p><h2>{{.Labels.Result}}</h2><p>{{.Text.result}}</p>
 {{- else}}<h2>{{.Labels.Why}}</h2><p>{{.Text.why}}</p><h2>{{.Labels.Features}}</h2><p>{{.Text.features}}</p><h2>{{.Labels.Design}}</h2><p>{{.Text.design}}</p>{{end}}
 </article></main>
@@ -126,7 +127,7 @@ const t=dark()?"light":"dark";d.dataset.theme=t;b.setAttribute("aria-pressed",t=
 <main><article class="note">
 <h1>{{.Text.title}}</h1>
 <p class="mark"><time datetime="{{.Day.Format "2006-01-02"}}">{{.Day.Format .Labels.DayFormat}}</time>{{template "tags" .}}</p>
-{{markdown .Text.body}}
+{{markdown .Text.body .Lang}}
 </article></main>
 {{template "bottom" .}}{{end}}
 
@@ -206,7 +207,7 @@ var siteFuncs = template.FuncMap{
 	},
 	// web adds https:// to a link typed without a scheme, so it does not turn into a path on this site.
 	"web":      web,
-	"markdown": func(src string) (template.HTML, error) { return renderMarkdown(src, "") },
+	"markdown": func(src, lang string) (template.HTML, error) { return renderMarkdown(src, lang, "") },
 	// card hands the facts template a record of the Home panel.
 	"card": func(l labels, f fields) any {
 		return struct {
@@ -234,6 +235,7 @@ type labels struct {
 	Works, Personal, ForWork, More, NoTranslation, Role, Years, Stack, Status    string
 	Task, Actions, Result, Why, Features, Design, Skills, UsedIn                 string
 	Blog, LastNotes, AllNotes, NoNotes                                           string
+	Demo, Concept                                                                string // captions of pictures
 	DayFormat                                                                    string // a time layout
 }
 
@@ -244,21 +246,21 @@ var siteLabels = map[string]labels{
 		Role: "Роль", Years: "Годы", Stack: "Стек", Status: "Статус",
 		Task: "Задача", Actions: "Действия", Result: "Результат", Why: "Зачем сделал", Features: "Что умеет", Design: "Как устроен",
 		Skills: "Навыки: нажмите, чтобы увидеть, где применял", UsedIn: "Применял здесь",
-		Blog: "Заметки", LastNotes: "Последние заметки", AllNotes: "Все заметки", NoNotes: "Заметок пока нет.", DayFormat: "02.01.2006"},
+		Blog: "Заметки", LastNotes: "Последние заметки", AllNotes: "Все заметки", NoNotes: "Заметок пока нет.", Demo: "демо-данные", Concept: "концепт", DayFormat: "02.01.2006"},
 	"en": {Contact: "Contact", Resume: "Résumé PDF", Path: "Path", Principles: "Principles", Contacts: "Contacts",
 		Open: "Open to offers", Menu: "Sections", Theme: "Theme", Email: "Email", Phone: "Phone",
 		Works: "Projects and cases", Personal: "Personal", ForWork: "For work", More: "Read more", NoTranslation: "no translation",
 		Role: "Role", Years: "Years", Stack: "Stack", Status: "Status",
 		Task: "Task", Actions: "Actions", Result: "Result", Why: "Why I built it", Features: "What it does", Design: "How it works",
 		Skills: "Skills: press one to see where I used it", UsedIn: "Used in",
-		Blog: "Notes", LastNotes: "Latest notes", AllNotes: "All notes", NoNotes: "No notes yet.", DayFormat: "Jan 2, 2006"},
+		Blog: "Notes", LastNotes: "Latest notes", AllNotes: "All notes", NoNotes: "No notes yet.", Demo: "demo data", Concept: "concept", DayFormat: "Jan 2, 2006"},
 	"uz": {Contact: "Boğlanish", Resume: "Rezyume PDF", Path: "Yöl", Principles: "Tamoyillar", Contacts: "Kontaktlar",
 		Open: "Takliflarga oçiq", Menu: "Bölimlar", Theme: "Mavzu", Email: "Poçta", Phone: "Telefon",
 		Works: "Loyihalar va keyslar", Personal: "Şaxsiy", ForWork: "Iş uçun", More: "Batafsil", NoTranslation: "tarjima yöq",
 		Role: "Rol", Years: "Yillar", Stack: "Stek", Status: "Holat",
 		Task: "Vazifa", Actions: "Harakatlar", Result: "Natija", Why: "Nega qildim", Features: "Nima qila oladi", Design: "Qanday tuzilgan",
 		Skills: "Könikmalar: qayerda qöllaganimni köriş uçun bosing", UsedIn: "Qöllangan joylar",
-		Blog: "Qaydlar", LastNotes: "Söngi qaydlar", AllNotes: "Barça qaydlar", NoNotes: "Hozirça qaydlar yöq.", DayFormat: "02.01.2006"},
+		Blog: "Qaydlar", LastNotes: "Söngi qaydlar", AllNotes: "Barça qaydlar", NoNotes: "Hozirça qaydlar yöq.", Demo: "demo maʼlumotlar", Concept: "konsept", DayFormat: "02.01.2006"},
 }
 
 // langLink is one language in the header switcher; Missing: no Translation, shown inactive.

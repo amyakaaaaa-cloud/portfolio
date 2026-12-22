@@ -183,8 +183,9 @@ func (c content) publishedNotes(ctx context.Context, lang, tag string) ([]note, 
 // markdown drops raw HTML and javascript: links, as goldmark does by default: the agent writes drafts too.
 var markdown = goldmark.New(goldmark.WithExtensions(extension.GFM))
 
-// renderMarkdown turns Markdown into HTML; origin is put before links and images that start at the site's root.
-func renderMarkdown(src, origin string) (template.HTML, error) {
+// renderMarkdown turns Markdown into HTML with captions in lang under marked pictures;
+// origin is put before links and images that start at the site's root.
+func renderMarkdown(src, lang, origin string) (template.HTML, error) {
 	source := []byte(src)
 	doc := markdown.Parser().Parse(text.NewReader(source))
 	absolute := func(dest []byte) []byte {
@@ -199,6 +200,11 @@ func renderMarkdown(src, origin string) (template.HTML, error) {
 			case *ast.Link:
 				n.Destination = absolute(n.Destination)
 			case *ast.Image:
+				if caption := pictureCaption(string(n.Destination), lang); caption != "" {
+					small := ast.NewString([]byte(`<small class="mark" style="display:block">` + caption + `</small>`))
+					small.SetCode(true) // written as it is
+					n.Parent().InsertAfter(n.Parent(), n, small)
+				}
 				n.Destination = absolute(n.Destination)
 			}
 		}
@@ -209,6 +215,26 @@ func renderMarkdown(src, origin string) (template.HTML, error) {
 		err = markdown.Renderer().Render(&out, source, doc)
 	}
 	return template.HTML(out.String()), err
+}
+
+// pictureWithoutAlt says the Markdown has a picture without a description.
+func pictureWithoutAlt(src string) bool {
+	source := []byte(src)
+	found := false
+	ast.Walk(markdown.Parser().Parse(text.NewReader(source)), func(n ast.Node, entering bool) (ast.WalkStatus, error) { // the callback never fails
+		if n.Kind() != ast.KindImage || !entering {
+			return ast.WalkContinue, nil
+		}
+		described := false
+		ast.Walk(n, func(n ast.Node, _ bool) (ast.WalkStatus, error) {
+			t, ok := n.(*ast.Text)
+			described = described || ok && len(bytes.TrimSpace(t.Segment.Value(source))) > 0
+			return ast.WalkContinue, nil
+		})
+		found = found || !described
+		return ast.WalkSkipChildren, nil
+	})
+	return found
 }
 
 // markdownTutuq applies typedTutuq to the text of Markdown and leaves code and link addresses as typed.
@@ -301,7 +327,7 @@ func feed(ctx context.Context, c content, lang string) ([]byte, error) {
 		return nil, err
 	}
 	for _, n := range notes {
-		body, err := renderMarkdown(n.Text["body"], siteOrigin)
+		body, err := renderMarkdown(n.Text["body"], lang, siteOrigin)
 		if err != nil {
 			return nil, err
 		}

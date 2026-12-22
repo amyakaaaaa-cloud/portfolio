@@ -36,10 +36,13 @@ var skillFields = []string{"skill"}
 // pageFields are the fields of a Case ("case-<id>"), a Project ("project-<id>") and a Note ("note-<id>"), by kind:
 // the records with a page of their own.
 var pageFields = map[string][]string{
-	"case":    {"title", "role", "years", "stack", "status", "summary", "task", "actions", "result"},
-	"project": {"title", "role", "years", "stack", "status", "summary", "why", "features", "design"},
-	"note":    {"title", "body"}, // body is Markdown
+	"case":    {"title", "role", "years", "stack", "status", "summary", "task", "actions", "result", "images"},
+	"project": {"title", "role", "years", "stack", "status", "summary", "why", "features", "design", "images"},
+	"note":    {"title", "body"},
 }
+
+// markdownFields are written in Markdown; the rest is plain text.
+var markdownFields = map[string]bool{"body": true, "images": true}
 
 // numberedID returns the record id of an entry "<prefix>-<id>"; only the canonical form counts.
 func numberedID(entry, prefix string) (int64, bool) {
@@ -86,7 +89,26 @@ func (e incompleteError) Error() string {
 	return "fill every field on " + strings.ToUpper(strings.Join(e.langs, ", "))
 }
 
-var errUnknown = errors.New("unknown entry or language")
+var (
+	errUnknown = errors.New("unknown entry or language")
+	// errNoAlt says a picture of the Translation has no description in its language.
+	errNoAlt = errors.New("describe every picture")
+)
+
+// unfilled says a field needed to publish is empty; a Case or Project may have no pictures.
+func unfilled(entry string, f fields) bool {
+	return slices.ContainsFunc(fieldNames(entry), func(n string) bool { return n != "images" && f[n] == "" })
+}
+
+// lacksAlt says a picture in the Translation has no description.
+func lacksAlt(f fields) bool {
+	for name := range markdownFields {
+		if pictureWithoutAlt(f[name]) {
+			return true
+		}
+	}
+	return false
+}
 
 // typedTutuq is an apostrophe typed between two letters, standing in for the tutuq; quotes around words do not match.
 var typedTutuq = regexp.MustCompile(`(\pL)['’` + "`" + `](\pL)`)
@@ -94,7 +116,7 @@ var typedTutuq = regexp.MustCompile(`(\pL)['’` + "`" + `](\pL)`)
 // normalize trims the text of the field name and stores it in NFC; in Uzbek a typed apostrophe becomes the tutuq U+02BC.
 func normalize(lang, name, s string) string {
 	s = norm.NFC.String(strings.TrimSpace(s))
-	if lang == "uz" && name == "body" {
+	if lang == "uz" && markdownFields[name] {
 		s = markdownTutuq(s)
 	} else if lang == "uz" {
 		s = typedTutuq.ReplaceAllString(s, "${1}ʼ${2}")
@@ -223,8 +245,7 @@ func (c content) publish(ctx context.Context, entry, lang string) error {
 	if err := c.ownerOnly(); err != nil {
 		return err
 	}
-	names, ok := fieldsOf(entry)
-	if !ok {
+	if _, ok := fieldsOf(entry); !ok {
 		return errUnknown
 	}
 	targets := langs
@@ -249,8 +270,10 @@ func (c content) publish(ctx context.Context, entry, lang string) error {
 			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
-			if slices.ContainsFunc(names, func(n string) bool { return f[n] == "" }) {
+			if unfilled(entry, f) {
 				missing = append(missing, lang)
+			} else if lacksAlt(f) {
+				return errNoAlt
 			}
 			latest[lang] = id
 		}
@@ -318,9 +341,11 @@ func (c content) publishDraft(ctx context.Context, entry, lang string, id int64)
 		if err := tx.QueryRow(ctx, `SELECT fields FROM versions WHERE id = $1`, id).Scan(&f); err != nil {
 			return err
 		}
-		names, _ := fieldsOf(entry)
-		if slices.ContainsFunc(names, func(n string) bool { return f[n] == "" }) {
+		if unfilled(entry, f) {
 			return incompleteError{[]string{lang}}
+		}
+		if lacksAlt(f) {
+			return errNoAlt
 		}
 		if _, _, one := pageOf(entry); !one {
 			var others int

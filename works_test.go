@@ -20,10 +20,10 @@ func addWork(t *testing.T, base string, session *http.Cookie, csrf, kind, slug s
 	return entry
 }
 
-// writeWork saves every field of the entry in lang; the title is title, the other fields name themselves.
-func writeWork(t *testing.T, base string, session *http.Cookie, csrf, entry, lang, title string) {
+// writeWork saves every field of the entry in lang; the title is title, the other fields name themselves; pictures are optional.
+func writeWork(t *testing.T, base string, session *http.Cookie, csrf, entry, lang, title string, pictures ...string) {
 	t.Helper()
-	form := url.Values{"csrf": {csrf}, "title": {title}}
+	form := url.Values{"csrf": {csrf}, "title": {title}, "images": pictures}
 	for _, name := range []string{"role", "years", "stack", "status", "summary", "task", "actions", "result", "why", "features", "design"} {
 		form.Set(name, name+" "+lang)
 	}
