@@ -40,6 +40,26 @@ services:
     cap_drop: [ALL]
     mem_limit: 256m
 
+  # Its role, database, password and website are set up by prod-remote.sh.
+  umami:
+    <<: *common
+    image: ghcr.io/umami-software/umami:3.5.1
+    container_name: portfolio-umami
+    init: true
+    environment:
+      DATABASE_URL: postgresql://umami:${UMAMI_DB_PASSWORD:?}@db:5432/umami
+      APP_SECRET: ${UMAMI_APP_SECRET:?}
+      DISABLE_TELEMETRY: "1"
+    depends_on: { db: { condition: service_healthy } }
+    networks: [db, web]
+    cap_drop: [ALL]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/heartbeat"]
+      interval: 3s
+      timeout: 5s
+      retries: 60 # the first start applies all migrations
+    mem_limit: 448m
+
   backup:
     <<: *common
     image: postgres:19.0-alpine

@@ -18,6 +18,9 @@ import (
 
 const langCookie = "lang"
 
+// umamiWebsite is the site's id in Umami; deploy/prod-remote.sh creates the website under the same one.
+const umamiWebsite = "6f0c1b52-3f0e-4c57-9a7d-2b8e41d5c960"
+
 // langs are the site's languages; the first is the fallback.
 var langs = []string{"ru", "en", "uz"}
 
@@ -79,6 +82,8 @@ var sitePages = template.Must(template.New("").Funcs(siteFuncs).Parse(`
 {{end}}{{if and .Canonical (eq .Template "home")}}<link rel="alternate" hreflang="x-default" href="{{origin}}/">
 {{end}}{{with .Schema}}<script type="application/ld+json">{{.}}</script>
 {{end}}<link rel="alternate" type="application/rss+xml" href="/{{.Lang}}/blog/rss.xml">
+{{/* Umami: no cookies; counts only this domain; a click on data-umami-event sends the event. */ -}}
+<script defer src="https://stats.amiryusupov.uz/script.js" data-website-id="`+umamiWebsite+`" data-domains="amiryusupov.uz"></script>
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <link rel="preload" href="/fonts/sofia.ttf" as="font" crossorigin>
 <style>
@@ -245,7 +250,7 @@ const t=dark()?"light":"dark";d.dataset.theme=t;b.setAttribute("aria-pressed",t=
 <img class="portrait" src="/portrait.webp" alt="{{.name}}" width="800" height="1000" fetchpriority="high">
 <div class="intro"><h1>{{.title}}</h1>
 <p class="sub">{{.subtitle}}</p>
-<p class="cta"><a class="btn" href="#contacts">{{$.Labels.Contact}}</a> <a class="btn" href="/{{$.Lang}}/resume.pdf">{{$.Labels.Resume}}</a></p>
+<p class="cta"><a class="btn" href="#contacts">{{$.Labels.Contact}}</a> <a class="btn" href="/{{$.Lang}}/resume.pdf" data-umami-event="resume" data-umami-event-lang="{{$.Lang}}">{{$.Labels.Resume}}</a></p>
 {{if $.Open}}<p class="offers">{{$.Labels.Open}}</p>{{end}}</div>
 <p class="say" aria-hidden="true">{{.title}}</p>
 </div></section>{{end}}
@@ -281,11 +286,11 @@ st.textContent=lit.length?st.dataset.label+": "+lit.map(li=>li.querySelector("h3
 {{if $.Open}}<p class="offers">{{$.Labels.Open}}</p>{{end}}
 <p>{{.text}}</p>
 <ul>
-<li><a href="{{web .telegram}}">Telegram</a></li>
-<li><a href="mailto:{{.email}}" aria-label="{{$.Labels.Email}}">{{.email}}</a></li>
-<li><a href="tel:{{dial .phone}}" aria-label="{{$.Labels.Phone}}">{{.phone}}</a></li>
-<li><a href="{{web .linkedin}}">{{if hh .linkedin}}hh{{else}}LinkedIn{{end}}</a></li>
-<li><a href="{{web .github}}">GitHub</a></li>
+<li><a href="{{web .telegram}}" data-umami-event="contact-telegram" data-umami-event-lang="{{$.Lang}}">Telegram</a></li>
+<li><a href="mailto:{{.email}}" data-umami-event="contact-email" data-umami-event-lang="{{$.Lang}}" aria-label="{{$.Labels.Email}}">{{.email}}</a></li>
+<li><a href="tel:{{dial .phone}}" data-umami-event="contact-phone" data-umami-event-lang="{{$.Lang}}" aria-label="{{$.Labels.Phone}}">{{.phone}}</a></li>
+<li><a href="{{web .linkedin}}" data-umami-event="contact-{{if hh .linkedin}}hh{{else}}linkedin{{end}}" data-umami-event-lang="{{$.Lang}}">{{if hh .linkedin}}hh{{else}}LinkedIn{{end}}</a></li>
+<li><a href="{{web .github}}" data-umami-event="contact-github" data-umami-event-lang="{{$.Lang}}">GitHub</a></li>
 </ul></section>{{end}}
 </main>
 {{template "bottom" .}}{{end}}
