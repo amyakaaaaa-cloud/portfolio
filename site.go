@@ -87,9 +87,9 @@ var sitePages = template.Must(template.New("").Funcs(siteFuncs).Parse(`
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <link rel="preload" href="/fonts/sofia.ttf" as="font" crossorigin>
 <style>
-`+fontFaces+`:root{--bg:#e4e4e2;--ink:#0b0b0b;--muted:#565654;--rule:#b9b9b6;--accent:#b8123a;color-scheme:light}
-@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0b;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#f5304f;color-scheme:dark}}
-:root[data-theme=dark]{--bg:#0b0b0b;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#f5304f;color-scheme:dark}
+`+fontFaces+`:root{--bg:#e4e4e2;--tile:#f1f1ef;--ink:#0b0b0b;--muted:#565654;--rule:#b9b9b6;--accent:#b8123a;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0b;--tile:#171717;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#f5304f;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0b0b0b;--tile:#171717;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#f5304f;color-scheme:dark}
 *,*::before,*::after{box-sizing:border-box}
 :root{--head:60px;--pad:clamp(20px,5vw,90px);--lead:.92}
 :root:lang(uz){--lead:1.04} /* Ğ over Ş needs the room */
@@ -150,11 +150,37 @@ dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 20px;margin:0 0 20
 .notes{list-style:none;padding:0}.notes li{display:flex;flex-wrap:wrap;gap:4px 28px;padding:18px 0;border-top:1px solid var(--rule)}.notes a{font-size:clamp(19px,1.8vw,26px)}
 .note,.work{box-sizing:content-box;max-width:72ch}article img{max-width:100%;height:auto}article small.mark{margin-bottom:1.2em}.note pre,.note table{display:block;overflow-x:auto}
 .work p{white-space:pre-line}.work .shots p{white-space:normal}
+/* A Case or Project is a conversation beside a laptop. Without scripts the pictures simply stand one under another. */
+.duo{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(28px,4vw,80px);align-items:start;box-sizing:border-box;max-width:none}
+main>.duo{min-height:calc(100vh - var(--head));min-height:calc(100svh - var(--head));padding-block:28px}
+.duo h1{font-size:clamp(52px,6vw,104px)}.work h1{margin:2px 0 18px}.work>div>.mark{margin:0}.talk+dl{gap:4px 18px;margin:22px 0 0;font-size:14px}
+.talk .q,.talk .a,.talk .wait::after{width:fit-content;max-width:88%;margin:0;padding:11px 17px;border-radius:20px;font:inherit;font-size:17px;line-height:1.45}
+.talk .q{margin:16px 0 8px auto;border-bottom-right-radius:5px;background:var(--accent);color:var(--bg);letter-spacing:0;text-transform:none}
+.talk .a,.talk .wait::after{border-bottom-left-radius:5px;background:var(--tile)}
+.talk .wait .a{display:none}.talk .wait::after{content:"\2022\2022\2022";display:block;letter-spacing:3px}
+.talk .said>*{animation:say .25s}@keyframes say{from{opacity:0;translate:0 10px}}
+.ask{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}.ask button{font:inherit;font-size:17px;color:inherit;background:none;border:1px solid;border-radius:999px;padding:9px 16px;cursor:pointer}.ask button:hover{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.mac{container-type:inline-size;width:min(100%,(100vh - var(--head) - 190px)*1.6);min-width:min(100%,420px);margin:0 auto;position:sticky;top:calc(var(--head) + 28px)}
+.mac.on .shots{position:relative;padding:1.5cqw 1.5cqw 2.6cqw;border-radius:2.2cqw 2.2cqw 0 0;background:#060607;box-shadow:inset 0 0 0 .22cqw #85878d,inset 0 0 0 .42cqw #1b1b1d}
+.mac.on .shots::before{content:"";position:absolute;left:50%;top:.4cqw;width:.62cqw;height:.62cqw;translate:-50%;border-radius:50%;background:radial-gradient(circle at 40% 35%,#4d6a9a 0 18%,#10131a 45%,#26282d 75%)}
+.mac.on .shots::after{content:"";position:absolute;inset:auto 0 .95cqw;margin:auto;width:9cqw;height:.5cqw;border-radius:1cqw;background:#2b2c30}
+.mac.on p{display:contents}.mac.on small,.mac.on img:not(.now){display:none!important}
+.mac.on img{display:block;width:100%;aspect-ratio:1.6;object-fit:contain;border-radius:.7cqw .7cqw 0 0}
+.zoom{position:absolute;inset:0;width:100%;border:0;background:none;cursor:zoom-in}
+.hinge,.base,.floor{display:none}.on .hinge,.on .base,.on .floor{display:block}
+.hinge{height:.8cqw;margin:0 7cqw;background:linear-gradient(#050505,#3b3c40)}
+.base{position:relative;height:2.3cqw;margin:0 -5cqw;border-radius:.3cqw .3cqw 2.4cqw 2.4cqw/.3cqw .3cqw 1.9cqw 1.9cqw;background:linear-gradient(90deg,#6d6f75,#e9eaed 3%,#c3c5ca 9%,#d6d7db 50%,#c3c5ca 91%,#e9eaed 97%,#6d6f75);box-shadow:inset 0 .15cqw 0 #fff,inset 0 -.9cqw 1cqw -.3cqw #5d5f66}
+.base::before{content:"";position:absolute;left:50%;top:0;translate:-50%;width:15cqw;height:.95cqw;border-radius:0 0 1cqw 1cqw;background:linear-gradient(90deg,#77797f,#a9abb0 12%,#b9bbc0 50%,#a9abb0 88%,#77797f)}
+.floor{height:2.4cqw;margin:0 -3cqw;background:radial-gradient(50% 100% at 50% 0,#000c,#0000);opacity:.75}
+.under{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 20px;min-height:32px;font-size:15px}.under div{display:flex;gap:10px}
+.under button{display:grid;align-items:center;width:44px;height:28px;padding:0;border:0;background:none;color:inherit;cursor:pointer}.under button::before{content:"";height:4px;background:currentColor;opacity:.35}.under [aria-pressed=true]::before{opacity:1}
+.big{max-width:100vw;max-height:100vh;margin:auto;padding:0;border:0;background:none}.big::backdrop{background:#000d}.big button{display:block;padding:0;border:0;background:none;cursor:zoom-out}.big img{display:block;max-width:96vw;max-height:94vh}
 main>section.contacts{padding:14vh var(--pad);background:var(--accent);color:var(--bg);border:0}
 .contacts p{max-width:34em;margin:28px 0}.contacts .offers{border-color:currentColor;color:inherit}
 .contacts a:focus-visible{outline-color:var(--ink)}
 .contacts ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 1.2em;font-size:clamp(20px,2vw,30px)}.contacts li a{display:inline-block;padding:8px 0}
 @media (max-width:900px){:root{--head:44px}
+.duo{grid-template-columns:minmax(0,1fr)}.duo .mac{order:-1;position:static;width:90%}.big img{max-width:none;max-height:none;width:max(96vw,900px)}
 header{top:-44px;flex-wrap:wrap}.menu{order:1;flex:0 0 100%;min-width:0;overflow-x:auto;scrollbar-width:none}
 .name{inset:6px 0 auto;font-size:min(30vw,26vh)}
 .portrait{bottom:auto;top:min(15vw,13vh);width:min(80vw,44vh);mask-image:linear-gradient(#000 80%,transparent)}
@@ -202,13 +228,42 @@ const t=dark()?"light":"dark";d.dataset.theme=t;b.setAttribute("aria-pressed",t=
 {{define "work"}}{{template "top" .}}
 <header><nav class="menu" aria-label="{{.Labels.Menu}}"><a href="/{{.Lang}}/#works">{{.Labels.Works}}</a></nav>
 {{template "switch" .}}
-<main><article class="work">
+<main><article class="work{{if .Text.images}} duo{{end}}"><div>
 <p class="mark">{{if eq .Kind "case"}}{{.Labels.ForWork}}{{else}}{{.Labels.Personal}}{{end}}</p>
 <h1>{{.Text.title}}</h1>
-{{template "facts" .}}
-{{with .Text.images}}<div class="shots">{{markdown . $.Lang}}</div>{{end}}
-{{if eq .Kind "case"}}<h2>{{.Labels.Task}}</h2><p>{{.Text.task}}</p><h2>{{.Labels.Actions}}</h2><p>{{.Text.actions}}</p><h2>{{.Labels.Result}}</h2><p>{{.Text.result}}</p>
-{{- else}}<h2>{{.Labels.Why}}</h2><p>{{.Text.why}}</p><h2>{{.Labels.Features}}</h2><p>{{.Text.features}}</p><h2>{{.Labels.Design}}</h2><p>{{.Text.design}}</p>{{end}}
+<div class="talk">
+{{if eq .Kind "case"}}<div><h2 class="q">{{.Labels.Task}}</h2><p class="a">{{.Text.task}}</p></div>
+<div><h2 class="q">{{.Labels.Actions}}</h2><p class="a">{{.Text.actions}}</p></div>
+<div><h2 class="q">{{.Labels.Result}}</h2><p class="a">{{.Text.result}}</p></div>
+{{- else}}<div><h2 class="q">{{.Labels.Why}}</h2><p class="a">{{.Text.why}}</p></div>
+<div><h2 class="q">{{.Labels.Features}}</h2><p class="a">{{.Text.features}}</p></div>
+<div><h2 class="q">{{.Labels.Design}}</h2><p class="a">{{.Text.design}}</p></div>{{end}}
+</div>
+{{template "facts" .}}</div>
+{{with .Text.images}}<div class="mac" data-picture="{{$.Labels.Picture}}" data-zoom="{{$.Labels.Zoom}}" data-close="{{$.Labels.Close}}"><div class="shots">{{markdown . $.Lang}}</div>
+<div class="hinge"></div><div class="base"></div><div class="floor"></div></div>{{end}}
+<script>{const talk=document.querySelector(".talk"),steps=[...talk.children],mac=document.querySelector(".mac"),imgs=mac?[...mac.querySelectorAll("img")]:[];
+const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
+let show=()=>{},big,picked=false,at=0; // picked: the visitor chose a picture, so the conversation leaves it alone
+if(imgs.length){mac.classList.add("on");
+const cap=el("span",{className:"mark"}),dots=imgs.map((_,i)=>{const b=el("button",{type:"button",ariaLabel:mac.dataset.picture+" "+(i+1)});b.onclick=()=>{picked=true;show(i)};return b});
+show=i=>{at=i;imgs.forEach((m,n)=>m.classList.toggle("now",n===i));dots.forEach((b,n)=>b.setAttribute("aria-pressed",n===i));
+const c=imgs[i].nextElementSibling;cap.textContent=c&&c.matches("small")?c.textContent:""};
+const copy=el("img"),close=el("button",{type:"button",ariaLabel:mac.dataset.close},copy),zoom=el("button",{type:"button",className:"zoom",ariaLabel:mac.dataset.zoom});
+big=el("dialog",{className:"big"},close);big.onclick=()=>big.close();
+zoom.onclick=()=>{copy.src=imgs[at].src;copy.alt=imgs[at].alt;big.showModal()};
+mac.querySelector(".shots").append(zoom);mac.append(el("div",{className:"under"},cap,...(imgs.length>1?[el("div",{},...dots)]:[])),big);show(0)}
+if(!matchMedia("(prefers-reduced-motion:reduce)").matches){
+talk.style.minHeight=talk.offsetHeight+"px"; // nothing jumps while the answers arrive
+const ask=el("div",{className:"ask"});let left=steps.slice(1),next=1,timer;
+const say=s=>{left=left.filter(o=>o!==s);s.button.remove();ask.before(s);s.hidden=false;s.className="said wait";
+setTimeout(()=>{s.className="said";const i=steps.indexOf(s);next=Math.max(next,i+1);if(!picked&&imgs[i])show(i)},650);play()};
+const play=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(big&&big.open)return play();
+if(left.length)return say(left[0]);
+if(!picked&&next<imgs.length){show(next++);play()}},3200)};
+talk.append(ask);talk.setAttribute("aria-live","polite");
+for(const s of left){s.hidden=true;s.button=el("button",{type:"button"},s.querySelector("h2").textContent);s.button.onclick=()=>say(s);ask.append(s.button)}
+play()}}</script>
 </article></main>
 {{template "bottom" .}}{{end}}
 
@@ -338,10 +393,12 @@ func web(link string) string {
 type labels struct {
 	Contact, Resume, Path, Principles, Contacts, Open, Menu, Theme, Email, Phone string
 	Works, Personal, ForWork, More, NoTranslation, Role, Years, Stack, Status    string
-	Task, Actions, Result, Why, Features, Design, Skills, UsedIn                 string
+	Task, Actions, Result, Why, Features, Design                                 string // the questions a Case or Project answers
+	Skills, UsedIn                                                               string
 	Blog, LastNotes, AllNotes, NoNotes                                           string
 	Experience, SkillList                                                        string // headings of the Résumé PDF
 	Demo, Concept                                                                string // captions of pictures
+	Picture, Zoom, Close                                                         string // buttons of the laptop with pictures
 	DayFormat                                                                    string // a time layout
 	Owner                                                                        string // the owner's name, which ends page titles
 	HomeTitle                                                                    string // the Home title after the name
@@ -353,7 +410,8 @@ var siteLabels = map[string]labels{
 		Open: "Открыт к предложениям", Menu: "Разделы", Theme: "Тема", Email: "Почта", Phone: "Телефон",
 		Works: "Проекты и кейсы", Personal: "Личное", ForWork: "Для работы", More: "Подробнее", NoTranslation: "нет перевода",
 		Role: "Роль", Years: "Годы", Stack: "Стек", Status: "Статус",
-		Task: "Задача", Actions: "Действия", Result: "Результат", Why: "Зачем сделал", Features: "Что умеет", Design: "Как устроен",
+		Task: "Какая была задача?", Actions: "Что ты сделал?", Result: "Какой результат?", Why: "Зачем ты это сделал?", Features: "Что он умеет?", Design: "Как он устроен?",
+		Picture: "Скриншот", Zoom: "Открыть скриншот крупно", Close: "Закрыть",
 		Skills: "Навыки: нажмите, чтобы увидеть, где применял", UsedIn: "Применял здесь",
 		Blog: "Заметки", LastNotes: "Последние заметки", AllNotes: "Все заметки", NoNotes: "Заметок пока нет.", Experience: "Опыт", SkillList: "Навыки", Demo: "демо-данные", Concept: "концепт", DayFormat: "02.01.2006",
 		Owner: "Амир Юсупов", HomeTitle: "автоматизация и управление IT-проектами", Locale: "ru_RU"},
@@ -361,7 +419,8 @@ var siteLabels = map[string]labels{
 		Open: "Open to offers", Menu: "Sections", Theme: "Theme", Email: "Email", Phone: "Phone",
 		Works: "Projects and cases", Personal: "Personal", ForWork: "For work", More: "Read more", NoTranslation: "no translation",
 		Role: "Role", Years: "Years", Stack: "Stack", Status: "Status",
-		Task: "Task", Actions: "Actions", Result: "Result", Why: "Why I built it", Features: "What it does", Design: "How it works",
+		Task: "What was the task?", Actions: "What did you do?", Result: "What was the result?", Why: "Why did you build it?", Features: "What can it do?", Design: "How does it work?",
+		Picture: "Screenshot", Zoom: "Enlarge the screenshot", Close: "Close",
 		Skills: "Skills: press one to see where I used it", UsedIn: "Used in",
 		Blog: "Notes", LastNotes: "Latest notes", AllNotes: "All notes", NoNotes: "No notes yet.", Experience: "Experience", SkillList: "Skills", Demo: "demo data", Concept: "concept", DayFormat: "Jan 2, 2006",
 		Owner: "Amir Yusupov", HomeTitle: "automation and IT project management", Locale: "en_US"},
@@ -369,7 +428,8 @@ var siteLabels = map[string]labels{
 		Open: "Takliflarga oçiq", Menu: "Bölimlar", Theme: "Mavzu", Email: "Poçta", Phone: "Telefon",
 		Works: "Loyihalar va keyslar", Personal: "Şaxsiy", ForWork: "Iş uçun", More: "Batafsil", NoTranslation: "tarjima yöq",
 		Role: "Rol", Years: "Yillar", Stack: "Stek", Status: "Holat",
-		Task: "Vazifa", Actions: "Harakatlar", Result: "Natija", Why: "Nega qildim", Features: "Nima qila oladi", Design: "Qanday tuzilgan",
+		Task: "Vazifa nima edi?", Actions: "Nima qilding?", Result: "Natija qanday böldi?", Why: "Nega buni qilding?", Features: "U nimalarni qila oladi?", Design: "U qanday işlaydi?",
+		Picture: "Skrinşot", Zoom: "Skrinşotni kattalaştiriş", Close: "Yopiş",
 		Skills: "Könikmalar: qayerda qöllaganimni köriş uçun bosing", UsedIn: "Qöllangan joylar",
 		Blog: "Qaydlar", LastNotes: "Söngi qaydlar", AllNotes: "Barça qaydlar", NoNotes: "Hozirça qaydlar yöq.", Experience: "Tajriba", SkillList: "Könikmalar", Demo: "demo maʼlumotlar", Concept: "konsept", DayFormat: "02.01.2006",
 		Owner: "Amir Yusupov", HomeTitle: "avtomatlaştiriş va IT loyihalarni boşqariş", Locale: "uz_UZ"},

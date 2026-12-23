@@ -63,7 +63,7 @@ func TestTranslationPublishesAloneAndMissingOneIs404(t *testing.T) {
 		t.Fatalf("GET the published RU Case = %d, want 200", code)
 	}
 	for _, want := range []string{"Service Intelligence", "role ru", "years ru", "stack ru", "status ru", "task ru", "actions ru", "result ru",
-		"Задача", "Действия", "Результат", "нет перевода"} {
+		"Какая была задача?", "Что ты сделал?", "Какой результат?", "нет перевода"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the RU Case lacks %q", want)
 		}
@@ -88,6 +88,33 @@ func TestTranslationPublishesAloneAndMissingOneIs404(t *testing.T) {
 	code, body = page(t, base+"/uz/projects/tonyos")
 	if code != http.StatusOK || !strings.Contains(body, "why uz") || !strings.Contains(body, "design uz") || strings.Contains(body, "task uz") {
 		t.Errorf("the UZ Project = %d, want 200 with why…design and no Case parts:\n%s", code, body)
+	}
+}
+
+func TestWorkPageHasLaptopOnlyWithPictures(t *testing.T) {
+	base, _ := ownerApp(t)
+	session, csrf := editor(t, base)
+	bare := addWork(t, base, session, csrf, "project", "bare")
+	writeWork(t, base, session, csrf, bare, "en", "Bare")
+	publishWork(t, base, session, csrf, bare, "en")
+	shown := addWork(t, base, session, csrf, "project", "shown")
+	writeWork(t, base, session, csrf, shown, "en", "Shown", "![Tasks](https://img.example/a.png)\n![Money](https://img.example/b.png)")
+	publishWork(t, base, session, csrf, shown, "en")
+
+	for slug, laptop := range map[string]bool{"bare": false, "shown": true} {
+		code, body := page(t, base+"/en/projects/"+slug)
+		if code != http.StatusOK || strings.Contains(body, `<div class="mac"`) != laptop {
+			t.Errorf("/%s = %d, want 200 with a laptop: %v", slug, code, laptop)
+		}
+		// Every answer is in the page itself: search engines and visitors without scripts read all of them.
+		for _, want := range []string{"Why did you build it?", "why en", "What can it do?", "features en", "How does it work?", "design en"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("/%s lacks %q", slug, want)
+			}
+		}
+	}
+	if _, body := page(t, base+"/en/projects/shown"); !strings.Contains(body, `alt="Tasks"`) || !strings.Contains(body, `alt="Money"`) {
+		t.Error("the laptop lacks a picture")
 	}
 }
 
