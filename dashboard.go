@@ -290,7 +290,9 @@ meter{display:block;width:100%;height:12px}
 .node text.big{font-size:46px}.node text.small{font-size:16px;font-weight:700;text-transform:none}
 @media (max-width:1000px){.duo{display:flex;flex-direction:column;height:auto}.dl{flex:none;max-height:45vh}.map{height:auto}.top{position:static}}
 @media (max-width:760px){.duo{gap:10px;padding:10px}.c{padding:16px}.mapc{padding:0}.top{padding:14px}.map.wide{display:none}.map.phone{display:block}}
-</style></head><body>
+</style>
+{{/* Every login lands here: the tracker of Umami sends nothing from a browser with this mark. */ -}}
+<script>try{localStorage.setItem("umami.disabled",1)}catch{}</script></head><body>
 <main class="duo">
 <section class="c" id="drafts"><div><p class="m">Проверить</p><h2>{{if .Drafts}}Ждут публикации: {{.DraftsCount}}{{else}}Всё проверено{{end}}</h2></div>
 {{if .Drafts}}<ul class="dl">{{range .Drafts}}<li><a href="/admin/review#{{.Entry}}-{{.Lang}}"><b>{{.Heading}}</b><br><span class="m">{{.Title}}, {{.LangUpper}}, {{.Saved.Format "02.01.2006 15:04"}}</span></a></li>

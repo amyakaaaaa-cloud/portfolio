@@ -12,3 +12,14 @@ amiryusupov.uz {
 http://amiryusupov.uz, http://www.amiryusupov.uz, https://www.amiryusupov.uz {
 	redir https://amiryusupov.uz{uri} 301
 }
+
+stats.amiryusupov.uz {
+	encode zstd gzip
+	reverse_proxy portfolio-umami:3000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Robots-Tag "noindex"
+		-Server
+	}
+}

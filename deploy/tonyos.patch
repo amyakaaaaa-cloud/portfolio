@@ -2,7 +2,7 @@ diff --git a/Caddyfile b/Caddyfile
 index 54baf3f..ddb51df 100644
 --- a/Caddyfile
 +++ b/Caddyfile
-@@ -19,3 +19,18 @@
+@@ -19,3 +19,29 @@
  www.{$TONY_PUBLIC_HOST} {
  	redir https://{$TONY_PUBLIC_HOST}{uri} permanent
  }
@@ -20,6 +20,17 @@ index 54baf3f..ddb51df 100644
 +# Listed explicitly: the automatic redirect from http answers 308, not 301.
 +http://amiryusupov.uz, http://www.amiryusupov.uz, https://www.amiryusupov.uz {
 +	redir https://amiryusupov.uz{uri} 301
++}
++
++stats.amiryusupov.uz {
++	encode zstd gzip
++	reverse_proxy portfolio-umami:3000
++	header {
++		Strict-Transport-Security "max-age=31536000"
++		X-Content-Type-Options "nosniff"
++		X-Robots-Tag "noindex"
++		-Server
++	}
 +}
 diff --git a/compose.production.yaml b/compose.production.yaml
 index 873b85f..f627276 100644

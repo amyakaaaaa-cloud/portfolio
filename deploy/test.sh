@@ -47,6 +47,23 @@ if docker ps --format '{{.Names}} {{.Ports}}' | grep -v caddy | grep '^portfolio
 
 dumps 1
 
+echo "== umami: own role and database, changed password, an event of the site arrives"
+umami_sql() { docker compose -f "$APP_DIR/compose.yaml" exec -T db psql -U umami -d "${2:-umami}" -tAc "$1"; }
+# <path> <JSON>: prints the status
+stats() {
+    curl -ks -o /dev/null -w '%{http_code}' --resolve '*:443:127.0.0.1' -A 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36' \
+        -H 'Content-Type: application/json' -d "$2" "https://stats.amiryusupov.uz$1"
+}
+answers https://stats.amiryusupov.uz/script.js "200 "
+curl -ksI --resolve '*:443:127.0.0.1' https://stats.amiryusupov.uz/login | grep -qi '^x-robots-tag: noindex'
+[ "$(stats /api/auth/login '{"username":"admin","password":"umami"}')" = 401 ]
+[ "$(stats /api/auth/login "{\"username\":\"admin\",\"password\":\"$(sed -n 's/^UMAMI_ADMIN_PASSWORD=//p' "$APP_DIR/.env")\"}")" = 200 ]
+[ "$(umami_sql "SELECT rolsuper FROM pg_roles WHERE rolname = 'umami'")" = f ]
+if umami_sql "SELECT 1" site; then echo "umami opens the database of the site" >&2; false; fi
+website="$(curl -ks --resolve '*:443:127.0.0.1' https://amiryusupov.uz/ru/ | sed -n 's/.*data-website-id="\([^"]*\)".*/\1/p')"
+[ "$(stats /api/send "{\"type\":\"event\",\"payload\":{\"website\":\"$website\",\"hostname\":\"amiryusupov.uz\",\"url\":\"/ru/\",\"name\":\"resume\",\"data\":{\"lang\":\"ru\"}}}")" = 200 ]
+[ "$(umami_sql "SELECT e.event_name || ' ' || d.data_key || '=' || d.string_value FROM website_event e JOIN event_data d ON d.website_event_id = e.event_id")" = "resume lang=ru" ]
+
 echo "== backup: new pictures, 30 days, restore into a temporary database, stale one fails /healthz"
 docker run --rm -v portfolio_images:/images alpine sh -c 'echo picture >/images/a.jpg'
 sudo touch -d '32 days ago' "$APP_DIR/backups/site-20200101-000000.dump"
@@ -58,6 +75,7 @@ backup once
 [ -e "$APP_DIR/backups/site-20200102-000000.dump" ]
 sudo rm "$APP_DIR/backups/site-20200102-000000.dump"
 backup restore-check
+sudo find "$APP_DIR/backups" -name 'umami-*.dump' | grep -q .
 [ -z "$(sql "SELECT 1 FROM pg_database WHERE datname = 'restore_check'")" ]
 docker compose -f "$APP_DIR/compose.yaml" exec -T backup touch -d '2020-01-01 00:00' /status/ok
 [ "$(curl -ks -o /dev/null -w '%{http_code}' --resolve '*:443:127.0.0.1' https://amiryusupov.uz/healthz)" = 503 ]
@@ -84,11 +102,21 @@ echo "== recovery from a dump, as in README.md"
 sql "DROP TABLE marker" >/dev/null
 cd "$APP_DIR"
 dump="$(find backups -maxdepth 1 -name 'site-*.dump' | sort | tail -1)"
-docker compose stop site
+docker compose stop site umami
 docker compose exec -T db dropdb -U site --force site
 docker compose exec -T db createdb -U site site
 sudo cat "$dump" | docker compose exec -T db pg_restore -U site -d site --exit-on-error
-docker compose up -d
+docker compose exec -T db psql -U site -c 'REVOKE CONNECT, TEMPORARY ON DATABASE site FROM PUBLIC'
+dump="$(find backups -maxdepth 1 -name 'umami-*.dump' | sort | tail -1)"
+docker compose exec -T db dropdb -U site --force umami
+docker compose exec -T db createdb -U site -O umami umami
+sudo cat "$dump" | docker compose exec -T db pg_restore -U site -d umami --exit-on-error
+docker compose up -d --wait
 [ "$(sql "SELECT x FROM marker")" = 1 ]
 answers https://amiryusupov.uz/healthz "200 "
+
+echo "== the next deploy keeps Umami as it is"
+deploy good
+[ "$(umami_sql "SELECT count(*) FROM website")" = 1 ]
+[ "$(umami_sql "SELECT count(*) FROM website_event")" = 1 ]
 echo "deploy test: ok"
