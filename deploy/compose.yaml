@@ -52,7 +52,7 @@ services:
       DISABLE_TELEMETRY: "1"
     depends_on: { db: { condition: service_healthy } }
     networks: [db, web]
-    cap_drop: [ALL]
+    cap_drop: [ALL] # no read_only: it rewrites its tracker script at start
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/heartbeat"]
       interval: 3s

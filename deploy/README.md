@@ -125,6 +125,7 @@ powershell -ExecutionPolicy Bypass -File deploy/prod.ps1 restore-check
    docker compose exec -T db dropdb -U site --force site
    docker compose exec -T db createdb -U site site
    docker compose exec -T db pg_restore -U site -d site --exit-on-error < restore.dump
+   docker compose exec -T db psql -U site -c 'REVOKE CONNECT, TEMPORARY ON DATABASE site FROM PUBLIC'
    docker compose exec -T db dropdb -U site --force umami
    docker compose exec -T db createdb -U site -O umami umami
    docker compose exec -T db pg_restore -U site -d umami --exit-on-error < restore-umami.dump

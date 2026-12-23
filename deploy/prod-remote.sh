@@ -49,7 +49,10 @@ SQL
 }
 
 # umami_api <path> <token or empty>, JSON body on stdin
-umami_api() { curl -sS -m 20 --fail-with-body -H 'Content-Type: application/json' ${2:+-H "Authorization: Bearer $2"} -d @- "http://$(ip_of portfolio-umami):3000/api/$1"; }
+umami_api() {
+    curl -fsS -m 20 -H 'Content-Type: application/json' ${2:+-H "Authorization: Bearer $2"} -d @- \
+        "http://$(ip_of portfolio-umami):3000/api/$1"
+}
 umami_login() { umami_api auth/login "" <<<"{\"username\":\"admin\",\"password\":\"$1\"}" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p'; }
 
 # Replaces the well-known first password and adds the website the pages of the site report to.
@@ -62,12 +65,16 @@ umami_setup() {
     fi
     found="$(docker compose exec -T db psql -U site -d umami -tAc "SELECT 1 FROM website WHERE website_id = '$umami_website'")" || return 1
     [ -z "$found" ] || return 0
-    token="$(umami_login "$password")" || return 1
+    token="$(umami_login "$password")" || {
+        echo "cannot log in to Umami to add the website: UMAMI_ADMIN_PASSWORD in .env must be its current password" >&2
+        return 1 # going on could leave the first password in place
+    }
     umami_api websites "$token" <<<"{\"id\":\"$umami_website\",\"name\":\"amiryusupov.uz\",\"domain\":\"amiryusupov.uz\"}" >/dev/null
 }
 
 start() {
-    docker compose up -d --wait || return 1
+    # Orphans: after a rollback to a compose.yaml without Umami its container must not stay.
+    docker compose up -d --wait --remove-orphans || return 1
     if [ -n "$(docker compose ps -q caddy)" ]; then
         docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile || return 1
     fi

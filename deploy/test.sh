@@ -106,6 +106,7 @@ docker compose stop site umami
 docker compose exec -T db dropdb -U site --force site
 docker compose exec -T db createdb -U site site
 sudo cat "$dump" | docker compose exec -T db pg_restore -U site -d site --exit-on-error
+docker compose exec -T db psql -U site -c 'REVOKE CONNECT, TEMPORARY ON DATABASE site FROM PUBLIC'
 dump="$(find backups -maxdepth 1 -name 'umami-*.dump' | sort | tail -1)"
 docker compose exec -T db dropdb -U site --force umami
 docker compose exec -T db createdb -U site -O umami umami
