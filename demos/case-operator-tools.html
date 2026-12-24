@@ -1,0 +1,2848 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Operator Tools</title>
+<style>:root {
+  color-scheme: light;
+  --ink: #163033;
+  --ink-soft: #354c50;
+  --muted: #718286;
+  --line: rgba(91, 128, 130, 0.18);
+  --line-strong: rgba(91, 128, 130, 0.28);
+  --glass: rgba(255, 255, 255, 0.76);
+  --glass-strong: rgba(255, 255, 255, 0.91);
+  --canvas: #edf4f3;
+  --brand: #17927d;
+  --brand-deep: #0e6c5c;
+  --brand-bright: #38b59d;
+  --brand-soft: #e3f5f0;
+  --success: #148260;
+  --success-soft: #e5f6ef;
+  --danger: #b84a4d;
+  --danger-soft: #fff0f0;
+  --warning: #9a6716;
+  --warning-soft: #fff5dc;
+  --shadow-window: 0 26px 70px rgba(43, 78, 80, 0.12);
+  --shadow-card: 0 16px 44px rgba(42, 77, 78, 0.09);
+  --shadow-control: 0 8px 22px rgba(39, 76, 76, 0.08);
+}
+
+* { box-sizing: border-box; }
+
+html { min-width: 320px; }
+
+body {
+  position: relative;
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  overflow-x: hidden;
+  background:
+    radial-gradient(circle at 12% 3%, rgba(70, 190, 165, 0.13), transparent 31rem),
+    radial-gradient(circle at 93% 16%, rgba(89, 166, 190, 0.09), transparent 30rem),
+    linear-gradient(145deg, #f4f8f8 0%, var(--canvas) 46%, #f6f8f7 100%);
+  color: var(--ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  line-height: 1.45;
+}
+
+button, input, textarea { font: inherit; }
+button { -webkit-tap-highlight-color: transparent; }
+
+.ambient {
+  position: fixed;
+  z-index: -1;
+  border-radius: 50%;
+  filter: blur(8px);
+  pointer-events: none;
+}
+.ambient-one { top: 12%; left: -130px; width: 330px; height: 330px; background: rgba(81, 197, 171, 0.09); }
+.ambient-two { right: -170px; bottom: 5%; width: 430px; height: 430px; background: rgba(84, 161, 177, 0.08); }
+
+.page-shell {
+  width: min(1420px, calc(100% - 40px));
+  margin: 28px auto;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 30px;
+  background: rgba(246, 250, 249, 0.62);
+  box-shadow: var(--shadow-window);
+  backdrop-filter: blur(22px);
+}
+
+.app-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 20px;
+  min-height: 74px;
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.66);
+  backdrop-filter: blur(18px);
+}
+
+.brand, .hero-badges, .local-badge, .version-badge, .heading-group,
+.message-title-group, footer {
+  display: flex;
+  align-items: center;
+}
+
+.brand { gap: 11px; }
+.brand-mark {
+  display: grid;
+  width: 39px;
+  height: 39px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.76);
+  border-radius: 13px;
+  background: linear-gradient(145deg, var(--brand-bright), var(--brand-deep));
+  box-shadow: 0 9px 22px rgba(23, 146, 125, 0.24);
+  color: white;
+  font-size: 18px;
+  font-weight: 700;
+}
+.brand-copy strong, .brand-copy span { display: block; }
+.brand-copy strong { font-size: 15px; letter-spacing: -0.01em; }
+.brand-copy span { margin-top: 1px; color: var(--muted); font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase; }
+
+.header-context {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 15px;
+  border: 1px solid rgba(255, 255, 255, 0.74);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: var(--shadow-control);
+  color: var(--muted);
+  font-size: 12px;
+}
+.header-context-icon { width: 8px; height: 8px; border: 2px solid var(--brand); border-radius: 50%; box-shadow: 0 0 0 4px rgba(23, 146, 125, 0.09); }
+
+.hero-badges { justify-self: end; gap: 8px; }
+.local-badge, .version-badge {
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: var(--shadow-control);
+  color: var(--ink-soft);
+  font-size: 11px;
+  font-weight: 600;
+}
+.local-badge span { width: 7px; height: 7px; border-radius: 50%; background: var(--brand-bright); box-shadow: 0 0 0 4px rgba(56, 181, 157, 0.12); }
+.version-badge { color: var(--muted); }
+
+.workspace-nav {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 18px 22px 0;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: var(--shadow-control);
+  backdrop-filter: blur(16px);
+}
+.workspace-tab {
+  display: flex;
+  min-width: 0;
+  min-height: 58px;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.16s, background 0.16s, box-shadow 0.16s, color 0.16s;
+}
+.workspace-tab:hover { background: rgba(255, 255, 255, 0.68); color: var(--ink-soft); }
+.workspace-tab.active {
+  border-color: rgba(23, 146, 125, 0.19);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 8px 22px rgba(39, 76, 76, 0.08);
+  color: var(--ink);
+}
+.workspace-tab-icon {
+  display: grid;
+  width: 35px;
+  height: 35px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 11px;
+  background: rgba(97, 130, 132, 0.1);
+  color: var(--muted);
+  font-size: 19px;
+}
+.workspace-tab.active .workspace-tab-icon { background: var(--brand-soft); color: var(--brand-deep); }
+.workspace-tab-icon.code { font-family: Consolas, monospace; font-size: 12px; font-weight: 700; }
+.workspace-tab strong, .workspace-tab small { display: block; }
+.workspace-tab strong { font-size: 12px; }
+.workspace-tab small { margin-top: 2px; color: var(--muted); font-size: 9px; }
+.workspace-tab:focus-visible { outline: 3px solid rgba(23, 146, 125, 0.18); outline-offset: 2px; }
+
+.hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(260px, 0.45fr);
+  align-items: center;
+  min-height: 280px;
+  margin: 22px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  border-radius: 24px;
+  background:
+    radial-gradient(circle at 78% 30%, rgba(67, 186, 161, 0.12), transparent 19rem),
+    linear-gradient(130deg, rgba(255, 255, 255, 0.88), rgba(240, 248, 246, 0.74));
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(16px);
+}
+.hero-content { position: relative; z-index: 2; padding: 32px 38px; }
+.eyebrow, .step, .client-kicker {
+  margin: 0;
+  color: var(--brand-deep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+.hero h1 {
+  margin: 10px 0 12px;
+  font-size: clamp(31px, 3.6vw, 49px);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+}
+.hero-copy { max-width: 690px; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.65; }
+.hero-facts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+.hero-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.52);
+}
+.hero-facts strong { color: var(--brand-deep); font-size: 12px; }
+.hero-facts span { color: var(--muted); font-size: 10px; }
+
+.hero-visual { position: relative; min-height: 260px; align-self: stretch; }
+body.json-workspace-active .hero { grid-template-columns: 1fr; min-height: 168px; }
+body.json-workspace-active .hero-content { padding: 22px 30px; }
+body.json-workspace-active .hero h1 { margin: 6px 0 8px; font-size: clamp(27px, 3vw, 36px); }
+body.json-workspace-active .hero h1 br { display: none; }
+body.json-workspace-active .hero-copy { max-width: 850px; font-size: 14px; line-height: 1.5; }
+body.json-workspace-active .hero-facts { margin-top: 12px; }
+body.json-workspace-active .hero-visual { display: none; }
+.orbit { position: absolute; border: 1px solid rgba(23, 146, 125, 0.18); border-radius: 50%; }
+.orbit-one { inset: 23px 25px; box-shadow: inset 0 0 55px rgba(23, 146, 125, 0.07); }
+.orbit-two { inset: 48px 50px; border-style: dashed; }
+.document-stack { position: absolute; inset: 70px 90px 54px; }
+.document-card {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 18px 42px rgba(37, 77, 75, 0.14);
+}
+.document-back { transform: rotate(-12deg) translate(-24px, 4px); opacity: 0.75; }
+.document-middle { transform: rotate(10deg) translate(24px, 2px); opacity: 0.84; }
+.document-front { display: grid; align-content: center; gap: 10px; padding: 28px; }
+.document-front i { display: block; height: 5px; border-radius: 5px; background: #dce8e5; }
+.document-front i:nth-child(1) { width: 65%; background: #bde1d9; }
+.document-front i:nth-child(2) { width: 100%; }
+.document-front i:nth-child(3) { width: 82%; }
+.success-orb {
+  position: absolute;
+  right: 48px;
+  bottom: 39px;
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border: 6px solid #eff7f5;
+  border-radius: 50%;
+  background: linear-gradient(145deg, var(--brand-bright), var(--brand));
+  box-shadow: 0 10px 24px rgba(23, 146, 125, 0.22);
+  color: white;
+  font-weight: 700;
+}
+.spark { position: absolute; width: 8px; height: 16px; border-radius: 80% 0 80% 0; background: rgba(56, 181, 157, 0.36); }
+.spark-one { top: 36px; left: 36%; transform: rotate(28deg); }
+.spark-two { top: 58px; right: 16%; transform: rotate(64deg); }
+.spark-three { bottom: 38px; left: 19%; transform: rotate(-18deg); }
+
+.panel {
+  margin: 0 22px 18px;
+  padding: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 22px;
+  background: var(--glass);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(18px);
+}
+
+.section-heading, .progress-copy, .client-message-heading, .technical-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+}
+.section-heading { margin-bottom: 22px; }
+.heading-group { gap: 12px; }
+.step-number {
+  display: grid;
+  width: 35px;
+  height: 35px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid rgba(23, 146, 125, 0.18);
+  border-radius: 11px;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+  font-size: 13px;
+  font-weight: 700;
+}
+.step-number.complete { background: var(--brand); color: white; }
+h2 { margin: 3px 0 0; font-size: 19px; line-height: 1.25; letter-spacing: -0.02em; }
+h3 { margin: 0; }
+
+.counter {
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.74);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+}
+.counter.over { border-color: #efc0c2; background: var(--danger-soft); color: var(--danger); }
+
+.excel-drop-zone {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding: 15px 16px;
+  border: 1px dashed rgba(23, 146, 125, 0.35);
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(238, 249, 246, 0.82), rgba(255, 255, 255, 0.7));
+  transition: border-color 0.18s, background 0.18s, box-shadow 0.18s;
+}
+.excel-drop-zone.dragging {
+  border-color: var(--brand);
+  background: rgba(226, 246, 241, 0.94);
+  box-shadow: 0 0 0 4px rgba(23, 146, 125, 0.08);
+}
+.excel-drop-zone.disabled { opacity: 0.6; pointer-events: none; }
+.excel-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #2aa785, #14735f);
+  box-shadow: 0 8px 18px rgba(20, 115, 95, 0.2);
+  color: white;
+  font-size: 17px;
+  font-weight: 800;
+}
+.excel-drop-copy strong, .excel-drop-copy p { display: block; }
+.excel-drop-copy strong { color: var(--ink); font-size: 13px; }
+.excel-drop-copy p { margin: 4px 0 0; color: var(--muted); font-size: 10px; line-height: 1.45; }
+.excel-import-panel {
+  margin-bottom: 18px;
+  padding: 16px;
+  border: 1px solid rgba(23, 146, 125, 0.26);
+  border-radius: 16px;
+  background: rgba(238, 249, 246, 0.76);
+}
+.excel-import-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.excel-import-heading strong { display: block; margin-top: 3px; color: var(--ink-soft); font-size: 13px; overflow-wrap: anywhere; }
+.excel-ready-label { color: var(--brand-deep); font-size: 9px; font-weight: 800; letter-spacing: 0.11em; text-transform: uppercase; }
+.excel-import-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 13px; }
+.excel-stat { padding: 9px 10px; border: 1px solid rgba(91, 128, 130, 0.14); border-radius: 10px; background: rgba(255, 255, 255, 0.72); }
+.excel-stat strong, .excel-stat span { display: block; }
+.excel-stat strong { color: var(--brand-deep); font-size: 16px; }
+.excel-stat span { margin-top: 2px; color: var(--muted); font-size: 9px; }
+.excel-import-groups { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 11px; }
+.excel-group-chip { padding: 6px 9px; border: 1px solid rgba(23, 146, 125, 0.18); border-radius: 999px; background: white; color: var(--ink-soft); font-size: 10px; }
+.excel-group-chip strong { color: var(--brand-deep); }
+.excel-batch-controls {
+  display: grid;
+  grid-template-columns: auto minmax(170px, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid rgba(23, 146, 125, 0.2);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.76);
+}
+.excel-batch-controls > div { min-width: 0; text-align: center; }
+.excel-batch-controls strong,
+.excel-batch-controls span { display: block; }
+.excel-batch-controls strong { color: var(--brand-deep); font-size: 13px; }
+.excel-batch-controls span { margin-top: 2px; color: var(--muted); font-size: 10px; }
+.excel-import-note { margin: 10px 0 0; color: var(--muted); font-size: 10px; line-height: 1.5; }
+.excel-import-note.warning { color: #915d0c; }
+.manual-divider { display: flex; align-items: center; gap: 12px; margin: 2px 0 17px; color: var(--muted); font-size: 9px; text-transform: uppercase; letter-spacing: 0.09em; }
+.manual-divider::before, .manual-divider::after { height: 1px; flex: 1; background: var(--line); content: ""; }
+
+.form-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.34fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.field { display: flex; min-width: 0; flex-direction: column; gap: 7px; }
+.field > span { color: var(--ink-soft); font-size: 12px; font-weight: 650; }
+.field small { color: var(--muted); font-size: 10px; }
+
+input, textarea {
+  width: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: 13px;
+  outline: none;
+  background: rgba(255, 255, 255, 0.79);
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.74);
+  transition: border-color 0.16s, box-shadow 0.16s, background 0.16s;
+}
+input { height: 45px; padding: 0 13px; }
+textarea { min-height: 190px; padding: 12px 13px; resize: vertical; font-family: "SFMono-Regular", Consolas, monospace; font-size: 12px; line-height: 1.55; }
+input::placeholder, textarea::placeholder { color: #96a5a8; }
+input:focus, textarea:focus { border-color: rgba(23, 146, 125, 0.72); background: white; box-shadow: 0 0 0 4px rgba(23, 146, 125, 0.09), inset 0 1px 0 white; }
+input:disabled, textarea:disabled { cursor: not-allowed; background: rgba(235, 240, 239, 0.82); color: #7f8d8f; }
+
+.detected-ids {
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 11px;
+  background: rgba(247, 250, 249, 0.68);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+.detected-ids.found { border-color: rgba(23, 146, 125, 0.3); background: var(--brand-soft); color: var(--brand-deep); }
+.detected-ids.not-found { border-color: #edc2c3; background: var(--danger-soft); color: #94383b; }
+.detected-label { margin-right: 7px; font-weight: 700; }
+.detected-chip {
+  display: inline-block;
+  margin: 2px 4px 2px 0;
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.72);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 9px;
+}
+
+.branch-mode-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px 18px;
+  margin-top: 18px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(248, 251, 250, 0.72);
+  transition: border-color 0.18s, background 0.18s, box-shadow 0.18s;
+}
+.branch-mode-card.enabled {
+  border-color: rgba(23, 146, 125, 0.27);
+  background: linear-gradient(145deg, rgba(246, 253, 251, 0.94), rgba(232, 247, 243, 0.72));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+.branch-mode-summary { min-width: 0; }
+.branch-mode-summary p { margin: 5px 0 0 54px; color: var(--muted); font-size: 10px; }
+.branch-toggle { position: relative; display: inline-flex; align-items: center; gap: 12px; cursor: pointer; }
+.branch-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.toggle-track {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(91, 128, 130, 0.24);
+  border-radius: 999px;
+  background: #dfe8e6;
+  box-shadow: inset 0 1px 3px rgba(41, 76, 75, 0.09);
+  transition: border-color 0.18s, background 0.18s;
+}
+.toggle-track span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 2px 7px rgba(42, 73, 73, 0.22);
+  transition: transform 0.18s;
+}
+.branch-toggle input:checked + .toggle-track { border-color: var(--brand); background: var(--brand); }
+.branch-toggle input:checked + .toggle-track span { transform: translateX(18px); }
+.branch-toggle input:focus-visible + .toggle-track { box-shadow: 0 0 0 4px rgba(23, 146, 125, 0.13); }
+.branch-toggle input:disabled + .toggle-track { cursor: not-allowed; opacity: 0.55; }
+.branch-toggle-label { color: var(--ink); font-size: 13px; font-weight: 700; }
+.branch-mode-badge {
+  justify-self: end;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.branch-mode-card.enabled .branch-mode-badge { border-color: rgba(23, 146, 125, 0.2); color: var(--brand-deep); }
+.branch-options {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(230px, 0.42fr) minmax(0, 1fr);
+  gap: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(91, 128, 130, 0.14);
+}
+.branch-field input { max-width: 270px; font-family: "SFMono-Regular", Consolas, monospace; letter-spacing: 0.08em; }
+.branch-search-note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(23, 146, 125, 0.15);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.63);
+}
+.branch-search-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+  font-size: 18px;
+  font-weight: 700;
+}
+.branch-search-note strong { display: block; color: var(--ink-soft); font-size: 11px; }
+.branch-search-note p { margin: 2px 0 0; color: var(--muted); font-size: 9px; line-height: 1.5; }
+
+.form-error {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid #efc2c3;
+  border-radius: 11px;
+  background: var(--danger-soft);
+  color: #91373a;
+  font-size: 12px;
+}
+
+.actions, .result-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.actions { margin-top: 20px; }
+.button {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 650;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.button:hover:not(:disabled) { transform: translateY(-1px); }
+.button:active:not(:disabled) { transform: translateY(0); }
+.button:disabled { cursor: not-allowed; opacity: 0.5; }
+.button.primary { background: linear-gradient(140deg, var(--brand-bright), var(--brand-deep)); box-shadow: 0 10px 24px rgba(23, 146, 125, 0.19); color: white; }
+.button.primary:hover:not(:disabled) { box-shadow: 0 13px 28px rgba(23, 146, 125, 0.25); }
+.button.secondary { border-color: var(--line-strong); background: rgba(255, 255, 255, 0.72); color: var(--ink-soft); box-shadow: var(--shadow-control); }
+.button.secondary:hover:not(:disabled) { border-color: rgba(23, 146, 125, 0.35); background: white; }
+.button.danger { border-color: #e7b4b6; background: var(--danger-soft); color: var(--danger); }
+.button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.button.ghost:hover:not(:disabled) { border-color: var(--line); background: rgba(255, 255, 255, 0.7); color: var(--ink-soft); }
+.button.compact { min-height: 37px; padding: 0 12px; font-size: 11px; }
+.button-play { width: 0; height: 0; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 6px solid currentColor; }
+
+.progress-panel { padding-top: 20px; padding-bottom: 18px; }
+.progress-copy { margin-bottom: 14px; }
+.progress-copy strong { color: var(--brand-deep); font-size: 12px; font-variant-numeric: tabular-nums; }
+.progress-track { height: 8px; overflow: hidden; border-radius: 999px; background: rgba(83, 120, 120, 0.13); }
+.progress-bar { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--brand), #57c8af); box-shadow: 0 0 16px rgba(23, 146, 125, 0.25); transition: width 0.25s ease; }
+.current-status { min-height: 18px; margin: 9px 0 0; color: var(--muted); font-size: 10px; }
+
+.results-heading { margin-bottom: 18px; }
+.summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; margin-bottom: 18px; }
+.viewer-summary-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.summary-card {
+  position: relative;
+  overflow: hidden;
+  padding: 14px 15px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.66);
+}
+.summary-card::after { position: absolute; right: -25px; bottom: -35px; width: 90px; height: 90px; border-radius: 50%; background: rgba(106, 145, 146, 0.06); content: ""; }
+.summary-card span, .summary-card small { display: block; color: var(--muted); font-size: 9px; }
+.summary-card strong { display: block; margin: 3px 0 1px; font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.summary-card.success { border-color: rgba(20, 130, 96, 0.18); background: var(--success-soft); }
+.summary-card.success strong { color: var(--success); }
+.summary-card.failed { border-color: rgba(184, 74, 77, 0.17); background: rgba(255, 245, 245, 0.8); }
+.summary-card.failed strong { color: var(--danger); }
+
+.client-message-card {
+  margin-bottom: 22px;
+  padding: 18px;
+  border: 1px solid rgba(23, 146, 125, 0.19);
+  border-radius: 17px;
+  background: linear-gradient(145deg, rgba(246, 253, 251, 0.9), rgba(229, 246, 241, 0.76));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+.client-message-heading { margin-bottom: 13px; }
+.message-title-group { gap: 10px; }
+.message-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 11px;
+  background: linear-gradient(145deg, var(--brand-bright), var(--brand));
+  box-shadow: 0 8px 20px rgba(23, 146, 125, 0.18);
+  color: white;
+  font-size: 17px;
+}
+.client-message-heading h3, .technical-heading h3 { margin: 2px 0 0; font-size: 14px; }
+.client-message-preview {
+  min-height: 115px;
+  padding: 16px;
+  border: 1px solid rgba(91, 128, 130, 0.16);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.81);
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.68;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.client-message-preview a { color: #0b7297; font-weight: 600; text-decoration: underline; text-decoration-color: rgba(11, 114, 151, 0.35); text-underline-offset: 2px; }
+.txt-only-notice { padding: 16px; border: 1px solid rgba(16, 132, 113, 0.2); border-radius: 13px; background: rgba(233, 248, 244, 0.8); }
+.txt-only-notice strong { display: block; color: var(--brand-deep); font-size: 14px; }
+.txt-only-notice p { margin: 6px 0 0; color: var(--muted); line-height: 1.55; }
+.technical-results-note { margin: 6px 0 0; color: #915d0c !important; font-size: 11px; line-height: 1.45; }
+
+.technical-heading { align-items: flex-end; margin: 1px 0 12px; }
+.technical-heading p:not(.step) { margin: 3px 0 0; color: var(--muted); font-size: 10px; }
+.table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 14px; background: rgba(255, 255, 255, 0.54); }
+table { width: 100%; min-width: 1180px; border-collapse: collapse; font-size: 11px; }
+th, td { padding: 12px 11px; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+th { position: sticky; top: 0; z-index: 1; background: rgba(239, 246, 245, 0.97); color: #607477; font-size: 9px; letter-spacing: 0.055em; text-transform: uppercase; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover { background: rgba(242, 249, 247, 0.78); }
+.mono { font-family: "SFMono-Regular", Consolas, monospace; font-size: 10px; word-break: break-all; }
+.cell-main { display: block; margin-bottom: 4px; color: var(--ink); font-weight: 650; }
+.cell-sub { display: block; color: var(--muted); font-size: 9px; line-height: 1.45; }
+.status-pill { display: inline-block; margin-bottom: 6px; padding: 4px 7px; border-radius: 999px; font-size: 9px; font-weight: 700; white-space: nowrap; }
+.status-pill.synced { background: var(--success-soft); color: var(--success); }
+.status-pill.not-found { background: var(--warning-soft); color: var(--warning); }
+.status-pill.error { background: var(--danger-soft); color: var(--danger); }
+.status-pill.processing { background: var(--brand-soft); color: var(--brand-deep); }
+.message-cell { min-width: 235px; max-width: 350px; }
+
+.json-workspace-active #progressPanel,
+.json-workspace-active #resultsPanel { display: none !important; }
+
+.viewer-input-panel textarea { min-height: 155px; }
+.viewer-info-strip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(23, 146, 125, 0.18);
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(246, 253, 251, 0.92), rgba(230, 247, 242, 0.7));
+}
+.viewer-info-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--brand);
+  color: white;
+  font-size: 18px;
+  font-weight: 700;
+}
+.viewer-info-strip strong { display: block; color: var(--ink-soft); font-size: 14px; }
+.viewer-info-strip p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+.viewer-info-badge {
+  padding: 6px 9px;
+  border: 1px solid rgba(23, 146, 125, 0.19);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.76);
+  color: var(--brand-deep);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.viewer-document-chips {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 18px;
+  padding: 2px 1px 8px;
+  overflow-x: auto;
+}
+.viewer-document-chip {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 8px;
+  min-width: 195px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.74);
+  color: var(--ink-soft);
+  cursor: pointer;
+  text-align: left;
+}
+.viewer-document-chip.loaded { border-color: rgba(20, 130, 96, 0.2); background: rgba(235, 249, 244, 0.82); }
+.viewer-document-chip.failed { border-color: rgba(184, 74, 77, 0.2); background: rgba(255, 242, 242, 0.78); }
+.chip-index {
+  display: grid;
+  grid-row: 1 / 3;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  align-self: center;
+  border-radius: 9px;
+  background: var(--brand-soft);
+  color: var(--brand-deep);
+  font-size: 10px;
+  font-weight: 800;
+}
+.viewer-document-chip.failed .chip-index { background: var(--danger-soft); color: var(--danger); }
+.chip-copy { font-family: Consolas, monospace; font-size: 12px; font-weight: 700; }
+.chip-status { color: var(--muted); font-size: 12px; }
+
+.semantic-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 13px 15px;
+  border: 1px solid rgba(23, 146, 125, 0.17);
+  border-radius: 14px;
+  background: rgba(239, 250, 247, 0.82);
+  color: var(--ink-soft);
+}
+.semantic-notice.has-merges { border-color: rgba(23, 146, 125, 0.3); background: rgba(229, 248, 242, 0.92); }
+.semantic-notice-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+}
+.semantic-notice strong { display: block; font-size: 14px; }
+.semantic-notice p { margin: 3px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+.semantic-notice b { color: var(--brand-deep); }
+
+.comparison-card {
+  margin-bottom: 24px;
+  padding: 18px;
+  border: 1px solid rgba(23, 146, 125, 0.18);
+  border-radius: 17px;
+  background: linear-gradient(145deg, rgba(248, 253, 252, 0.94), rgba(233, 247, 244, 0.7));
+}
+.comparison-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 14px;
+}
+.comparison-heading h3, .manual-heading h3 { margin: 2px 0 0; font-size: 17px; }
+.comparison-heading p:not(.step), .manual-heading p:not(.step) { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.comparison-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.comparison-search input { width: 245px; height: 41px; font-size: 14px; }
+.compact-toggle {
+  display: inline-flex;
+  min-height: 37px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink-soft);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+}
+.compact-toggle input { width: 15px; height: 15px; accent-color: var(--brand); }
+.compact-toggle:has(input:disabled) { cursor: default; opacity: 0.55; }
+.comparison-category-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 0 0 13px;
+}
+.category-filter {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+.category-filter small {
+  display: grid;
+  min-width: 19px;
+  height: 19px;
+  place-items: center;
+  border-radius: 7px;
+  background: rgba(70, 105, 106, 0.09);
+  font-size: 12px;
+}
+.category-filter:hover { border-color: rgba(23, 146, 125, 0.35); color: var(--brand-deep); }
+.category-filter.active { border-color: var(--brand); background: var(--brand); color: #fff; box-shadow: 0 7px 18px rgba(23, 146, 125, 0.18); }
+.category-filter.active small { background: rgba(255, 255, 255, 0.2); }
+.difference-highlights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-bottom: 13px;
+}
+.difference-highlights.many-documents { grid-template-columns: 1fr; }
+.difference-highlight {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(197, 132, 25, 0.22);
+  border-radius: 13px;
+  background: linear-gradient(145deg, rgba(255, 250, 237, 0.96), rgba(255, 245, 220, 0.72));
+}
+.difference-highlight-heading { padding: 11px 12px 8px; border-bottom: 1px solid rgba(197, 132, 25, 0.13); }
+.difference-highlight-heading strong,
+.difference-highlight-heading code { display: block; }
+.difference-highlight-heading strong { margin: 7px 0 3px; color: var(--ink); font-size: 14px; }
+.difference-highlight-heading code { padding: 0; background: none; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.difference-highlight-values { display: grid; grid-auto-columns: minmax(145px, 1fr); grid-auto-flow: column; overflow-x: auto; }
+.difference-highlight-values > div { min-width: 0; padding: 9px 12px; border-right: 1px solid rgba(197, 132, 25, 0.13); }
+.difference-highlight-values > div:last-child { border-right: 0; }
+.difference-highlight-values small,
+.difference-highlight-values span { display: block; }
+.difference-highlight-values small { margin-bottom: 3px; color: var(--muted); font-size: 12px; font-weight: 750; text-transform: uppercase; }
+.difference-highlight-values span { color: var(--ink-soft); font-size: 14px; overflow-wrap: anywhere; }
+.difference-highlight-values .missing span { color: var(--danger); font-style: italic; }
+.category-pill {
+  display: inline-flex;
+  width: fit-content;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: rgba(23, 146, 125, 0.09);
+  color: var(--brand-deep);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+.comparison-empty {
+  padding: 28px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.48);
+  color: var(--muted);
+  font-size: 14px;
+  text-align: center;
+}
+.comparison-table-wrap { max-height: 620px; background: rgba(255, 255, 255, 0.78); }
+.comparison-table { min-width: 760px; table-layout: fixed; }
+.comparison-table th:first-child, .comparison-table td:first-child { position: sticky; left: 0; z-index: 2; width: 300px; }
+.comparison-table th:first-child { z-index: 3; }
+.comparison-table td:first-child { background: rgba(248, 251, 250, 0.98); }
+.comparison-table th:not(:first-child), .comparison-table td:not(:first-child) { width: 275px; }
+.comparison-doc-number, .comparison-table th code { display: block; }
+.comparison-doc-number { margin-bottom: 3px; color: var(--ink-soft); font-size: 13px; }
+.comparison-table th code { padding: 0; background: none; color: var(--muted); font-size: 12px; letter-spacing: 0; text-transform: none; }
+.comparison-path strong, .comparison-path code { display: block; }
+.comparison-path .category-pill { display: inline-flex; margin-bottom: 7px; }
+.comparison-path strong { margin-bottom: 5px; color: var(--ink-soft); font-size: 14px; line-height: 1.35; }
+.comparison-path code { padding: 0; background: transparent; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.comparison-value span, .comparison-value small { display: block; }
+.comparison-value span { color: var(--ink-soft); font-size: 14px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comparison-value small { margin-top: 7px; color: var(--muted); font-size: 12px; line-height: 1.35; }
+.comparison-value .source-path { font-family: Consolas, monospace; }
+.different-row td { background: rgba(255, 247, 226, 0.72); }
+.different-row td:first-child { background: rgba(255, 243, 213, 0.97); }
+.different-row .comparison-path strong { color: var(--warning); }
+.same-row { opacity: 0.8; }
+.missing-value span { color: var(--danger); font-style: italic; }
+.conflict-value { box-shadow: inset 3px 0 0 var(--danger); }
+.conflict-value span { color: var(--danger); font-weight: 700; }
+
+.manual-heading { margin: 0 0 12px; }
+.manual-documents {
+  display: grid;
+  grid-auto-columns: minmax(410px, 1fr);
+  grid-auto-flow: column;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 2px 1px 12px;
+  scroll-snap-type: x proximity;
+}
+.manual-document {
+  min-width: 0;
+  max-height: 900px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.73);
+  box-shadow: var(--shadow-control);
+  scroll-snap-align: start;
+}
+.manual-document.failed { min-height: 150px; border-color: rgba(184, 74, 77, 0.2); background: var(--danger-soft); }
+.manual-document-header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(247, 251, 250, 0.96);
+  backdrop-filter: blur(12px);
+}
+.manual-document-header strong { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 12px; }
+.document-number { color: var(--brand-deep); font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.document-actions { display: flex; gap: 6px; }
+.button.tiny { min-height: 34px; padding: 0 10px; font-size: 12px; }
+.document-error { margin: 15px; color: var(--danger); font-size: 14px; }
+.quick-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; padding: 12px 14px; }
+.quick-fact { min-width: 0; padding: 9px; border: 1px solid var(--line); border-radius: 10px; background: rgba(248, 251, 250, 0.72); }
+.quick-fact:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.quick-fact span, .quick-fact strong { display: block; }
+.quick-fact span { color: var(--muted); font-size: 12px; text-transform: uppercase; }
+.quick-fact strong { margin-top: 4px; color: var(--ink-soft); font-size: 14px; line-height: 1.4; overflow-wrap: anywhere; }
+.document-section { border-top: 1px solid var(--line); }
+.document-section > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  color: var(--ink-soft);
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 750;
+  list-style: none;
+}
+.document-section > summary::-webkit-details-marker { display: none; }
+.document-section > summary::after { color: var(--brand-deep); content: "+"; font-size: 15px; }
+.document-section[open] > summary::after { content: "−"; }
+.document-section > summary small { margin-left: auto; padding: 2px 6px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-deep); font-size: 12px; }
+.object-grid { margin: 0; padding: 0 14px 12px; }
+.object-row { display: grid; grid-template-columns: minmax(120px, 0.42fr) minmax(0, 1fr); gap: 10px; padding: 7px 0; border-top: 1px dashed rgba(91, 128, 130, 0.14); }
+.object-row dt span, .object-row dt small { display: block; }
+.object-row dt span { color: var(--ink-soft); font-size: 14px; font-weight: 650; }
+.object-row dt small { margin-top: 2px; color: var(--muted); font-family: Consolas, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.object-row dd { min-width: 0; margin: 0; color: var(--ink-soft); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; white-space: pre-wrap; }
+.object-empty { margin: 0; padding: 10px 14px; color: var(--muted); font-size: 13px; }
+.nested-list { display: grid; gap: 8px; padding: 0 11px 12px; }
+.nested-item { overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: rgba(248, 251, 250, 0.65); }
+.nested-item-title { display: block; padding: 9px 11px; color: var(--ink-soft); font-size: 14px; overflow-wrap: anywhere; }
+.nested-item .object-grid { padding-right: 11px; padding-left: 11px; }
+.raw-json {
+  max-height: 600px;
+  margin: 0;
+  overflow: auto;
+  padding: 13px;
+  background: #173033;
+  color: #dff5f0;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: pre;
+}
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+code { padding: 2px 5px; border-radius: 5px; background: rgba(82, 122, 122, 0.09); font-family: Consolas, monospace; font-size: 0.92em; }
+footer { gap: 8px; padding: 5px 25px 22px; color: var(--muted); font-size: 9px; }
+footer p { margin: 0; }
+.footer-shield { display: grid; width: 19px; height: 19px; flex: 0 0 auto; place-items: center; border-radius: 6px; background: var(--brand-soft); color: var(--brand-deep); font-weight: 700; }
+[hidden] { display: none !important; }
+
+@media (max-width: 940px) {
+  .app-header { grid-template-columns: 1fr auto; }
+  .header-context { display: none; }
+  .hero { grid-template-columns: 1fr minmax(220px, 0.38fr); }
+  .viewer-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hero-content { padding: 27px; }
+  .document-stack { right: 65px; left: 65px; }
+}
+
+@media (max-width: 760px) {
+  .page-shell { width: min(100% - 20px, 1420px); margin: 10px auto; border-radius: 22px; }
+  .app-header { padding: 12px 15px; }
+  .brand-copy span { display: none; }
+  .version-badge { display: none; }
+  .hero { grid-template-columns: 1fr; min-height: auto; margin: 12px; }
+  .workspace-nav { margin: 12px 12px 0; }
+  .hero-content { padding: 24px 20px; }
+  .hero h1 br { display: none; }
+  .hero-visual { display: none; }
+  .panel { margin: 0 12px 12px; padding: 18px; border-radius: 17px; }
+  .form-grid { grid-template-columns: 1fr; }
+  .excel-drop-zone { grid-template-columns: auto 1fr; }
+  .excel-drop-zone .button { grid-column: 2; justify-self: start; }
+  .excel-import-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .excel-batch-controls { grid-template-columns: 1fr 1fr; }
+  .excel-batch-controls > div { grid-column: 1 / -1; grid-row: 1; }
+  .branch-mode-card { grid-template-columns: 1fr; }
+  .branch-mode-badge { justify-self: start; margin-left: 54px; }
+  .branch-options { grid-template-columns: 1fr; }
+  textarea { min-height: 175px; }
+  .summary-grid { grid-template-columns: 1fr; }
+  .client-message-heading, .technical-heading { align-items: flex-start; flex-direction: column; }
+  .result-actions { width: 100%; }
+  .result-actions .button { flex: 1; }
+  .viewer-info-strip { grid-template-columns: auto 1fr; }
+  .viewer-info-badge { grid-column: 2; justify-self: start; }
+  .comparison-heading { align-items: flex-start; flex-direction: column; }
+  .comparison-tools { width: 100%; justify-content: flex-start; }
+  .comparison-search, .comparison-search input { width: 100%; }
+  .difference-highlights { grid-template-columns: 1fr; }
+  .manual-documents { grid-auto-columns: minmax(330px, 92vw); }
+  footer { padding: 5px 16px 17px; }
+}
+
+@media (max-width: 460px) {
+  .local-badge { padding: 0 9px; }
+  .brand-mark { width: 35px; height: 35px; }
+  .hero h1 { font-size: 29px; }
+  .workspace-tab { min-height: 50px; padding: 7px 9px; }
+  .workspace-tab-icon { display: none; }
+  .workspace-tab small { display: none; }
+  .hero-facts { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .hero-facts > div { align-items: flex-start; flex-direction: column; gap: 1px; }
+  .section-heading, .progress-copy { align-items: flex-start; }
+  .excel-drop-zone { grid-template-columns: 1fr; }
+  .excel-icon { display: none; }
+  .excel-drop-zone .button { grid-column: 1; width: 100%; }
+  .excel-import-heading { align-items: flex-start; flex-direction: column; }
+  .excel-batch-controls .button { width: 100%; }
+  .counter { flex: 0 0 auto; }
+  .branch-mode-summary p { margin-left: 0; }
+  .branch-mode-badge { margin-left: 0; white-space: normal; }
+  .actions .button { width: 100%; }
+  .result-actions { flex-direction: column; }
+  .comparison-tools { align-items: stretch; flex-direction: column; }
+  .compact-toggle { justify-content: center; }
+  .manual-documents { grid-auto-columns: minmax(280px, 88vw); }
+  .manual-document-header { align-items: flex-start; flex-direction: column; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; }
+}
+
+
+body { background: #eef4f1; }
+.ambient { display: none; }
+.workspace-shell { display: grid; grid-template-columns: 235px minmax(0, 1fr); width: min(1640px, calc(100% - 32px)); min-height: calc(100vh - 32px); margin: 16px auto; overflow: hidden; border: 1px solid #dce7e3; border-radius: 24px; background: #fff; box-shadow: 0 20px 58px rgba(25, 55, 49, .1); }
+.sidebar { display: flex; flex-direction: column; min-width: 0; padding: 25px 14px 20px; border-right: 1px solid #e3ece8; background: linear-gradient(165deg, #f8fbf9 0%, #f0f7f3 100%); }
+.sidebar-brand { display: flex; align-items: center; gap: 11px; padding: 0 12px 35px; }
+.sidebar-brand strong, .sidebar-brand small { display: block; line-height: 1.15; }
+.sidebar-brand strong { font-size: 19px; letter-spacing: -.05em; }
+.sidebar-brand small { margin-top: 3px; color: #77908b; font-size: 11px; letter-spacing: .11em; text-transform: uppercase; }
+.sidebar-mark { display: grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; border-radius: 12px; background: #157e69; box-shadow: 0 7px 15px #126c5b2b; color: #fff; font-size: 20px; font-weight: 800; }
+.sidebar-label { padding: 0 13px 11px; color: #94a7a1; font-size: 10px; font-weight: 750; letter-spacing: .12em; }
+.sidebar-nav { display: grid; gap: 5px; }
+.sidebar-link { display: flex; align-items: center; gap: 11px; min-height: 47px; width: 100%; padding: 7px 11px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: #526a63; cursor: pointer; text-align: left; font-size: 13px; font-weight: 650; }
+.sidebar-link:hover { background: #eaf3ee; }
+.sidebar-link.active { border-color: #cce5d8; background: #e3f3e9; color: #0e6753; box-shadow: inset 3px 0 #16866c; }
+.sidebar-icon { display: grid; width: 28px; height: 28px; flex: 0 0 auto; place-items: center; border-radius: 8px; background: #edf4f0; font-size: 20px; line-height: 1; }
+.sidebar-icon.code { font: 700 10px Consolas, monospace; }
+.active .sidebar-icon { background: #d1eadc; }
+.sidebar-bottom { display: flex; align-items: center; gap: 6px; margin-top: auto; padding: 16px 12px 0; color: #81978f; font-size: 11px; }
+.sidebar-bottom strong { color: #587367; }
+.online-dot { display: inline-block; width: 7px; height: 7px; flex: 0 0 auto; border-radius: 50%; background: #29a47b; box-shadow: 0 0 0 3px #dff3e8; }
+.page-shell { width: 100%; min-width: 0; margin: 0; overflow: visible; border: 0; border-radius: 0; background: #fff; box-shadow: none; backdrop-filter: none; }
+.app-header { display: flex; justify-content: space-between; min-height: 86px; padding: 18px 30px; background: #fff; }
+.header-kicker { display: block; margin-bottom: 4px; color: #8aa097; font-size: 10px; font-weight: 750; letter-spacing: .13em; }
+.app-header h1 { margin: 0; color: #17352d; font-size: clamp(22px, 2vw, 28px); line-height: 1.14; letter-spacing: -.04em; }
+.header-state { display: flex; align-items: center; gap: 8px; color: #648578; font-size: 11px; white-space: nowrap; }
+.hero { display: block; min-height: 0; margin: 23px 30px 0; border: 1px solid #d5ebe0; border-radius: 18px; background: linear-gradient(120deg, #eaf7f0, #f5faf7); box-shadow: none; }
+.hero::before, .hero::after { display: none; }
+.hero-content { padding: 19px 24px; }
+.hero h2 { margin: 0 0 4px; color: #195c48; font-size: 17px; letter-spacing: -.02em; }
+.hero-copy { max-width: none; color: #5c7c6d; font-size: 12px; line-height: 1.5; }
+.page-shell .panel { margin-left: 30px; margin-right: 30px; border-color: #e0eae5; box-shadow: 0 8px 24px rgba(31, 72, 59, .045); }
+.page-shell footer { padding: 16px 30px 24px; }
+.json-workspace { padding: 24px 30px 30px; }
+.json-intro { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-bottom: 18px; }
+.json-intro h2 { margin: 0; color: #17372e; font-size: 22px; letter-spacing: -.035em; }
+.json-intro p { margin: 3px 0 0; color: #789187; font-size: 12px; }
+.json-api-tag { padding: 7px 11px; border: 1px solid #d6e9df; border-radius: 9px; background: #f3faf5; color: #56826c; font: 11px Consolas, monospace; white-space: nowrap; }
+.json-load-card { padding: 17px; border: 1px solid #dfeae5; border-radius: 16px; background: #fafcfb; }
+.json-load-card > label { display: block; margin-bottom: 8px; color: #304c3e; font-size: 12px; font-weight: 700; }
+.json-load-card textarea { width: 100%; min-height: 90px; padding: 11px 13px; resize: vertical; border: 1px solid #d5e3dc; border-radius: 10px; background: white; color: #183d30; font: 12px/1.5 Consolas, monospace; outline: none; }
+.json-load-card textarea:focus, .json-toolbar input:focus, .json-compare-controls select:focus { border-color: #65b894; box-shadow: 0 0 0 3px #d9f0e1; }
+.json-load-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
+.json-load-actions > span { color: #86a095; font-size: 11px; }
+.json-load-status { margin: 10px 0 0; color: #22795b; font-size: 11px; overflow-wrap: anywhere; }
+.json-load-status.error { color: #b1504c; }
+.json-doc-header { display: flex; justify-content: space-between; align-items: center; margin: 26px 0 10px; }
+.json-doc-header h3 { margin: 0; font-size: 14px; }
+.json-doc-header h3 span { display: inline-grid; min-width: 22px; height: 22px; place-items: center; margin-left: 4px; border-radius: 7px; background: #e6f3ea; color: #278269; font-size: 11px; }
+.json-quiet { padding: 7px 10px; border: 1px solid #dbe8e0; border-radius: 8px; background: #fff; color: #42705a; cursor: pointer; font-size: 11px; font-weight: 650; }
+.json-quiet:hover { background: #f0f8f3; }
+.json-doc-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: 8px; }
+.json-doc-chip { display: flex; align-items: center; min-width: 0; gap: 10px; padding: 11px 12px; border: 1px solid #e0eae4; border-radius: 11px; background: #fff; color: #35594a; cursor: pointer; text-align: left; }
+.json-doc-chip:hover { border-color: #b9d9c9; }
+.json-doc-chip.active { border-color: #8cccad; background: #f0f9f3; box-shadow: inset 0 0 0 1px #cfecda; }
+.json-chip-index { display: grid; width: 24px; height: 24px; flex: 0 0 auto; place-items: center; border-radius: 7px; background: #e9f3ec; color: #358268; font-size: 11px; font-weight: 750; }
+.json-chip-text { overflow: hidden; font: 11px Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
+.json-chip-arrow { margin-left: auto; color: #8aafa0; font-size: 20px; }
+.json-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 23px 0 12px; }
+.json-tabs { display: flex; gap: 3px; padding: 4px; border-radius: 10px; background: #eef4ef; }
+.json-tabs button { padding: 8px 13px; border: 0; border-radius: 7px; background: transparent; color: #728a7a; cursor: pointer; font-size: 11px; font-weight: 700; }
+.json-tabs button.active { background: #fff; color: #1f7557; box-shadow: 0 2px 7px #244e3620; }
+.json-tabs button:disabled { opacity: .45; cursor: default; }
+.json-toolbar input { width: min(320px, 100%); height: 36px; padding: 0 11px; border: 1px solid #dce8e1; border-radius: 9px; background: #fff; color: #1b3f31; outline: none; font-size: 11px; }
+.json-panel { overflow: hidden; border: 1px solid #dfeae5; border-radius: 13px; background: #fff; }
+.json-panel-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #e6eee9; background: #f9fcfa; }
+.json-panel-head strong { display: block; font: 700 12px Consolas, monospace; overflow-wrap: anywhere; }
+.json-panel-head span { display: block; margin-top: 2px; color: #8aa194; font-size: 10px; }
+.json-head-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.json-tree { max-height: 67vh; overflow: auto; }
+.json-node { border-bottom: 1px solid #eff3f0; }
+.json-node > summary { display: flex; align-items: center; gap: 8px; padding: 9px 14px; cursor: pointer; list-style: none; }
+.json-node > summary::-webkit-details-marker { display: none; }
+.json-node > summary:hover, .json-leaf:hover, .json-search-row:hover { background: #f8fbf9; }
+.json-node summary code { color: #315d4c; font: 700 12px Consolas, monospace; }
+.json-caret { width: 12px; color: #26846b; text-align: center; transition: transform .14s; }
+.json-node[open] > summary .json-caret { transform: rotate(90deg); }
+.json-meta, .json-type { color: #98a9a0; font-size: 10px; }
+.json-children { padding-left: 17px; margin-left: 20px; border-left: 1px solid #e1ede5; }
+.json-children > .json-raw { display: block; padding: 10px 13px; }
+.json-leaf { display: grid; grid-template-columns: minmax(140px, .58fr) minmax(180px, 1fr) 54px; align-items: start; gap: 12px; padding: 8px 14px; border-bottom: 1px solid #f0f4f1; }
+.json-field code { display: block; color: #315e4c; font: 700 12px Consolas, monospace; overflow-wrap: anywhere; }
+.json-field small { display: block; margin-top: 2px; color: #a0b0a7; font: 10px Consolas, monospace; overflow-wrap: anywhere; }
+.json-raw { color: #294b69; font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.json-null { color: #ae8191; }.json-boolean { color: #8e65a9; }.json-number { color: #a76a31; }
+.json-search-row { display: grid; grid-template-columns: minmax(190px, .65fr) 1fr; gap: 12px; padding: 9px 14px; border-bottom: 1px solid #edf3ef; }
+.json-search-row > code { color: #315e4c; font: 700 11px Consolas, monospace; overflow-wrap: anywhere; }
+.json-compare-controls { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; margin: 0 0 11px; }
+.json-compare-controls label { display: grid; gap: 4px; flex: 1 1 230px; color: #617b68; font-size: 11px; font-weight: 700; }
+.json-compare-controls select { height: 36px; min-width: 0; padding: 0 8px; border: 1px solid #dbe8df; border-radius: 8px; background: #fff; color: #2e5844; font: 11px Consolas, monospace; outline: none; }
+.json-compare-controls .json-check { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; height: 36px; color: #5d7867; font-size: 11px; }
+.json-check input { accent-color: #168768; }
+.json-metrics { display: flex; gap: 7px; flex-wrap: wrap; margin-bottom: 10px; }
+.json-metric { padding: 5px 9px; border-radius: 7px; background: #eff5f0; color: #517662; font-size: 10px; font-weight: 700; }
+.json-metric.changed { background: #fff2e2; color: #9b6b27; }.json-metric.single { background: #edf3fb; color: #57799a; }
+.json-table-wrap { max-height: 64vh; overflow: auto; }
+.json-compare-table { width: 100%; min-width: 620px; border-collapse: collapse; table-layout: fixed; }
+.json-compare-table th { padding: 10px 12px; border-bottom: 1px solid #e1eae3; background: #f8fbf9; color: #81968a; font-size: 10px; text-align: left; }
+.json-compare-table th:first-child { width: 38%; }.json-compare-table th:nth-child(2), .json-compare-table th:nth-child(3) { width: 31%; }
+.json-compare-table td { padding: 9px 12px; border-bottom: 1px solid #edf2ee; vertical-align: top; }
+.json-compare-table td:first-child > code { color: #315e4c; font: 700 12px Consolas, monospace; overflow-wrap: anywhere; }
+.json-compare-table tr.json-changed { background: #fffcf6; }
+.json-compare-table tr.json-changed td:nth-child(2), .json-compare-table tr.json-changed td:nth-child(3) { border-left: 2px solid #efce8f; }
+.json-empty { padding: 25px; color: #8fa296; font-size: 11px; text-align: center; }
+.json-structure { margin-top: 11px; border: 1px solid #dfeae5; border-radius: 11px; background: #fafdfe; }
+.json-structure summary { padding: 11px 14px; color: #527a6b; cursor: pointer; font-size: 11px; font-weight: 700; }
+.json-structure-row { display: grid; grid-template-columns: 24px minmax(170px, .7fr) 1fr; gap: 10px; padding: 8px 14px; border-top: 1px solid #e9f0ed; }
+.json-structure-row span { color: #427d9a; font-size: 10px; font-weight: 800; }
+.json-structure-row > code { color: #315e4c; font: 700 11px Consolas, monospace; overflow-wrap: anywhere; }
+@media (max-width: 820px) { .workspace-shell { grid-template-columns: 1fr; width: 100%; margin: 0; border: 0; border-radius: 0; }.sidebar { flex-direction: row; align-items: center; gap: 10px; padding: 10px 15px; border-right: 0; border-bottom: 1px solid #e3ece8; }.sidebar-brand { padding: 0; }.sidebar-brand small, .sidebar-label, .sidebar-bottom { display: none; }.sidebar-nav { display: flex; margin-left: auto; }.sidebar-link { width: auto; padding: 5px 9px; }.sidebar-icon { display: none; } }
+@media (max-width: 620px) { .app-header { min-height: 70px; padding: 15px; }.header-state { display: none; }.hero { margin: 15px; }.hero-content { padding: 15px; }.page-shell .panel { margin-left: 15px; margin-right: 15px; }.json-workspace { padding: 18px 15px; }.json-intro { align-items: start; }.json-api-tag { display: none; }.json-toolbar { align-items: stretch; flex-direction: column; }.json-toolbar input { width: 100%; }.json-leaf { grid-template-columns: minmax(110px, .48fr) 1fr; }.json-leaf .json-type { display: none; }.json-children { padding-left: 8px; margin-left: 10px; }.json-panel-head { align-items: start; flex-direction: column; } }
+
+
+:root {
+  --brand: #159a70;
+  --brand-deep: #0b7156;
+  --brand-bright: #33ba8b;
+  --brand-soft: #e2f6ed;
+  --ink: #173a30;
+  --ink-soft: #355b4b;
+  --muted: #718c7e;
+  --line: rgba(63, 113, 88, .15);
+  --line-strong: rgba(63, 113, 88, .25);
+}
+body { background: radial-gradient(circle at 12% 4%, #d4f3e5 0, transparent 29%), radial-gradient(circle at 91% 94%, #d7ebed 0, transparent 28%), #edf4f0; }
+.workspace-shell { width: min(1660px, calc(100% - 28px)); min-height: calc(100vh - 28px); margin: 14px auto; border: 1px solid rgba(227, 248, 237, .9); border-radius: 30px; background: #f8fbf9; box-shadow: 0 34px 90px rgba(18, 63, 48, .17), 0 2px 9px rgba(18, 63, 48, .05); }
+.sidebar { position: relative; overflow: hidden; padding: 27px 15px 22px; border-right: 1px solid #317961; background: linear-gradient(161deg, #103f37 0%, #0d5545 56%, #0a4138 100%); color: #fff; }
+.sidebar::before { position: absolute; top: -110px; left: -110px; width: 330px; height: 330px; border-radius: 50%; background: radial-gradient(circle, rgba(83, 224, 151, .24), transparent 65%); pointer-events: none; content: ""; }
+.sidebar::after { position: absolute; right: -140px; bottom: -120px; width: 280px; height: 280px; border: 1px solid rgba(183, 249, 209, .11); border-radius: 50%; pointer-events: none; content: ""; }
+.sidebar-brand { position: relative; z-index: 1; align-items: center; gap: 12px; padding: 2px 10px 40px; }
+.sidebar-logo { width: 62px; height: 62px; flex: 0 0 auto; border: 2px solid rgba(222, 255, 239, .56); border-radius: 50%; object-fit: cover; box-shadow: 0 8px 28px rgba(0, 27, 20, .2), 0 0 23px rgba(97, 239, 170, .35); }
+.sidebar-brand strong { color: #fff; font-size: 19px; }
+.sidebar-brand small { color: #a5d8c0; font-size: 10px; }
+.sidebar-label { position: relative; z-index: 1; color: #90bea8; }
+.sidebar-nav { position: relative; z-index: 1; gap: 7px; }
+.sidebar-link { min-height: 51px; border-color: transparent; border-radius: 13px; color: #c5e5d4; font-size: 13px; }
+.sidebar-link:hover { background: rgba(236, 255, 243, .11); color: #fff; }
+.sidebar-link.active { border-color: rgba(205, 255, 229, .28); background: linear-gradient(90deg, rgba(232, 255, 240, .2), rgba(217, 255, 229, .11)); box-shadow: inset 3px 0 #8af4ba, 0 8px 24px rgba(2, 33, 25, .12); color: #fff; }
+.sidebar-icon { background: rgba(210, 255, 226, .12); color: #c7eed8; font-size: 19px; }
+.active .sidebar-icon { background: rgba(194, 255, 213, .23); color: #fff; }
+.sidebar-bottom { position: relative; z-index: 1; color: #a4d2b9; }
+.sidebar-bottom strong { color: #fff; }
+.page-shell { background: #f8fbf9; }
+.app-header { min-height: 92px; padding: 20px 33px; background: rgba(255, 255, 255, .87); }
+.header-kicker { color: #76a18a; }
+.app-header h1 { color: #153d2f; font-size: clamp(23px, 2.2vw, 31px); }
+.header-state { padding: 8px 12px; border: 1px solid #d7ebdf; border-radius: 999px; background: #f3faf5; color: #4b8068; }
+.online-dot { background: #40c487; box-shadow: 0 0 0 3px rgba(95, 223, 151, .19); }
+.hero { display: flex; align-items: center; justify-content: space-between; min-height: 132px; margin: 27px 32px 0; overflow: hidden; border: 1px solid #60b694; border-radius: 21px; background: radial-gradient(circle at 80% 0, rgba(112, 237, 161, .31), transparent 33%), linear-gradient(112deg, #0f5b46, #17795e 60%, #178f68); box-shadow: 0 16px 36px rgba(22, 105, 73, .16); }
+.hero-content { max-width: 760px; padding: 25px 30px; }
+.hero h2 { color: #fff; font-size: 24px; letter-spacing: -.04em; }
+.hero-copy { max-width: 640px; color: #d3f6e1; font-size: 13px; }
+.hero-logo { width: 104px; height: 104px; flex: 0 0 auto; margin: 14px 28px 14px 5px; border: 2px solid rgba(222, 255, 239, .67); border-radius: 50%; object-fit: cover; box-shadow: 0 8px 30px rgba(0, 40, 27, .2), 0 0 28px rgba(136, 255, 184, .28); }
+.page-shell .panel { margin-left: 32px; margin-right: 32px; border: 1px solid #e0ece5; border-radius: 21px; background: rgba(255, 255, 255, .96); box-shadow: 0 14px 42px rgba(34, 90, 58, .055); }
+.step-number { background: #e5f7ec; color: #1c8a63; }
+.excel-drop-zone { border-color: #afe0c6; background: linear-gradient(145deg, #f6fcf8, #eff9f2); }
+.branch-mode-card { border-color: #d8e9de; background: #f7fbf8; }
+.button.primary { background: linear-gradient(140deg, #30b985, #0b795a); box-shadow: 0 11px 24px rgba(11, 121, 90, .19); }
+.button.primary:hover:not(:disabled) { box-shadow: 0 15px 28px rgba(11, 121, 90, .25); }
+input, textarea { border-color: #d8e7dd; background: #fbfdfb; }
+input:focus, textarea:focus { border-color: #5ab98d; box-shadow: 0 0 0 4px rgba(53, 188, 126, .11); }
+.inn-stack { min-width: 0; }
+.saved-inn-box { margin-top: 14px; padding: 14px; border: 1px solid #d6e9dc; border-radius: 15px; background: linear-gradient(145deg, #f2faf5, #fbfdfb); }
+.saved-inn-caption { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
+.saved-inn-caption strong { color: #285841; font-size: 12px; }
+.saved-inn-caption span { display: grid; min-width: 20px; height: 20px; place-items: center; border-radius: 7px; background: #dff3e6; color: #237b54; font-size: 10px; font-weight: 750; }
+.saved-inn-box select { width: 100%; height: 40px; padding: 0 10px; border: 1px solid #d0e5d7; border-radius: 10px; outline: none; background: #fff; color: #2c5c42; font-size: 11px; }
+.saved-inn-box select:focus { border-color: #6ec494; box-shadow: 0 0 0 3px #dcf4e5; }
+.saved-inn-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 9px; }
+.saved-inn-actions button, .saved-inn-editor button { border: 0; background: transparent; color: #137e58; cursor: pointer; font-size: 11px; font-weight: 700; }
+.saved-inn-actions button:hover, .saved-inn-editor button:hover { text-decoration: underline; }
+.saved-inn-actions button:disabled { color: #a0b6a7; cursor: default; text-decoration: none; }
+.saved-inn-editor { display: grid; gap: 7px; margin-top: 12px; padding-top: 11px; border-top: 1px solid #dbeae0; }
+.saved-inn-editor label { color: #537565; font-size: 11px; font-weight: 650; }
+.saved-inn-editor input { height: 38px; border-radius: 9px; font-size: 11px; }
+.saved-inn-editor button { justify-self: start; min-height: 30px; padding: 0 12px; border-radius: 8px; background: #167a59; color: white; }
+.saved-inn-editor button:hover { background: #0d6449; text-decoration: none; }
+.saved-inn-status { margin: 8px 0 0; color: #277858; font-size: 10px; line-height: 1.4; }
+.saved-inn-status.error { color: #b4544c; }
+.json-workspace { padding: 28px 32px; }
+.json-load-card, .json-panel, .json-structure { border-color: #d9e8de; box-shadow: 0 9px 24px rgba(31, 77, 50, .035); }
+.json-doc-chip.active { border-color: #80cba2; background: #eaf8ef; }
+.json-tabs { background: #e7f2e9; }
+.json-tabs button.active { color: #137c58; }
+.json-api-tag { border-color: #cce8d6; background: #eaf8ef; }
+.delete-workspace { padding: 30px 32px 40px; }
+.delete-intro { display: flex; align-items: center; gap: 19px; max-width: 880px; margin-bottom: 20px; padding: 25px 28px; border: 1px solid #d8eade; border-radius: 20px; background: radial-gradient(circle at 100% 0, #e5f8ec, transparent 38%), linear-gradient(130deg, #f3fbf5, #fff); }
+.delete-icon { display: grid; width: 53px; height: 53px; flex: 0 0 auto; place-items: center; border: 1px solid #cce7d6; border-radius: 16px; background: #e3f5e9; color: #278260; font-size: 27px; }
+.delete-eyebrow { color: #569d73; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.delete-intro h2 { margin: 3px 0; color: #1a4733; font-size: 24px; letter-spacing: -.04em; }
+.delete-intro p { margin: 0; color: #769181; font-size: 12px; }
+.delete-card { display: grid; max-width: 880px; gap: 12px; padding: 28px; border: 1px solid #dce9df; border-radius: 20px; background: #fff; box-shadow: 0 12px 32px rgba(29, 85, 50, .05); }
+.delete-card > label:first-child { color: #315a42; font-size: 12px; font-weight: 700; }
+.delete-card > input { max-width: 690px; font: 12px Consolas, monospace; }
+.delete-hint { margin: -4px 0 8px; color: #8ca093; font-size: 11px; }
+.delete-card .delete-confirm { display: flex; align-items: center; gap: 10px; width: fit-content; padding: 11px 13px; border: 1px solid #e7ecdf; border-radius: 10px; background: #fcfdf9; color: #596f5f; cursor: pointer; font-size: 11px; }
+.delete-confirm input { width: 16px; height: 16px; margin: 0; accent-color: #178262; }
+.delete-card > button { justify-self: start; min-width: 150px; }
+.delete-result { max-width: 880px; margin-top: 16px; padding: 20px 23px; border: 1px solid #d4e5dc; border-radius: 17px; background: #f8fcf9; }
+.delete-result.success { border-color: #b8e0c8; background: #eff9f1; }.delete-result.failed { border-color: #efcdc4; background: #fff7f4; }.delete-result.unknown { border-color: #e9ddba; background: #fffcf2; }
+.delete-result-head { display: flex; align-items: center; gap: 12px; }
+.delete-result-head > span { display: grid; width: 31px; height: 31px; place-items: center; border-radius: 9px; background: #d7efde; color: #1f885c; font-weight: 800; }
+.delete-result.failed .delete-result-head > span { background: #fbe2db; color: #b55648; }.delete-result.unknown .delete-result-head > span { background: #f9edc8; color: #977126; }
+.delete-result-head strong, .delete-result-head div > span { display: block; }
+.delete-result-head strong { color: #254e38; font-size: 13px; }.delete-result-head div > span { margin-top: 3px; color: #829589; font: 11px Consolas, monospace; overflow-wrap: anywhere; }
+.delete-result > p { margin: 13px 0 0; color: #516f5c; font-size: 12px; overflow-wrap: anywhere; }
+.delete-result details { margin-top: 15px; border-top: 1px solid #dce9dd; }
+.delete-result summary { padding-top: 13px; color: #538169; cursor: pointer; font-size: 11px; font-weight: 700; }
+.delete-result pre { max-height: 300px; overflow: auto; margin: 10px 0 0; padding: 13px; border: 1px solid #deebe1; border-radius: 10px; background: #fff; color: #254332; font: 11px/1.5 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.page-shell footer { color: #87a091; }
+@media (max-width: 820px) {
+  .workspace-shell { width: 100%; margin: 0; border: 0; border-radius: 0; }
+  .sidebar { flex-direction: row; padding: 10px 15px; border-right: 0; border-bottom: 1px solid #2b795f; }
+  .sidebar::before, .sidebar::after { display: none; }
+  .sidebar-brand { padding: 0; }
+  .sidebar-logo { width: 38px; height: 38px; }
+  .sidebar-nav { display: flex; flex-wrap: wrap; }
+  .sidebar-link { min-height: 39px; }
+  .hero { margin: 18px 22px 0; }
+  .page-shell .panel { margin-left: 22px; margin-right: 22px; }
+}
+@media (max-width: 620px) {
+  .sidebar { align-items: flex-start; flex-wrap: wrap; }
+  .sidebar-brand { flex: 0 0 100%; }
+  .sidebar-nav { width: 100%; margin: 0; }
+  .sidebar-link { flex: 1 1 auto; justify-content: center; min-width: 95px; padding: 7px; font-size: 11px; }
+  .app-header { padding: 17px; }
+  .hero { margin: 15px; }
+  .hero-content { padding: 17px; }.hero h2 { font-size: 20px; }
+  .hero-logo { width: 63px; height: 63px; margin: 11px; }
+  .page-shell .panel { margin-left: 15px; margin-right: 15px; }
+  .json-workspace, .delete-workspace { padding: 18px 15px; }
+  .delete-card { padding: 18px; }
+  .delete-intro { padding: 18px; }
+}
+
+.sidebar-group-label { margin-top: 24px; padding-top: 20px; border-top: 1px solid rgba(211, 250, 225, .18); }
+.patch-workspace { padding: 30px 32px 42px; }
+.patch-intro { display: flex; align-items: center; gap: 18px; max-width: 890px; margin-bottom: 19px; padding: 25px 27px; border: 1px solid #cde9d8; border-radius: 21px; background: radial-gradient(circle at 92% 12%, rgba(146, 239, 174, .28), transparent 34%), linear-gradient(130deg, #f1fbf4, #fff); }
+.patch-intro.archive { border-color: #e5dece; background: radial-gradient(circle at 92% 12%, rgba(233, 197, 129, .21), transparent 34%), linear-gradient(130deg, #fcfaf4, #fff); }
+.patch-intro-icon { display: grid; width: 53px; height: 53px; flex: 0 0 auto; place-items: center; border: 1px solid #c9e7d5; border-radius: 16px; background: #e2f5e9; color: #258260; font-size: 26px; }
+.archive .patch-intro-icon { border-color: #e8ddc0; background: #faf0d9; color: #9b722a; }
+.patch-eyebrow { color: #579c72; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.archive .patch-eyebrow { color: #a77a30; }
+.patch-intro h2 { margin: 3px 0; color: #1c4a35; font-size: 24px; letter-spacing: -.04em; }
+.patch-intro p { margin: 0; color: #769181; font-size: 12px; }
+.patch-card { display: grid; max-width: 890px; gap: 13px; padding: 28px; border: 1px solid #dce9df; border-radius: 20px; background: #fff; box-shadow: 0 12px 32px rgba(29, 85, 50, .05); }
+.patch-card > label:first-child { color: #315a42; font-size: 12px; font-weight: 700; }
+.patch-card > input { max-width: 690px; font: 12px Consolas, monospace; }
+.patch-mode, .patch-confirm { display: flex; align-items: center; gap: 10px; width: fit-content; max-width: 100%; padding: 11px 13px; border: 1px solid #dcebdc; border-radius: 10px; background: #f8fcf8; color: #596f5f; cursor: pointer; font-size: 11px; }
+.patch-confirm { border-color: #e7e9da; background: #fcfcf7; }
+.patch-mode input, .patch-confirm input { width: 16px; height: 16px; flex: 0 0 auto; margin: 0; accent-color: #178262; }
+.patch-mode strong, .patch-mode small { display: block; }
+.patch-mode strong { color: #2e694d; font-size: 11px; }
+.patch-mode small { margin-top: 2px; color: #81a08b; font-size: 10px; }
+.patch-card > button { justify-self: start; min-width: 175px; }
+.patch-result { max-width: 890px; margin-top: 16px; padding: 20px 23px; border: 1px solid #d5e5db; border-radius: 17px; background: #f8fcf9; }
+.patch-result.success { border-color: #b8e0c8; background: #eff9f1; }
+.patch-result.failed { border-color: #efcdc4; background: #fff7f4; }
+.patch-result.unknown { border-color: #e9ddba; background: #fffcf2; }
+.patch-result-head { display: flex; align-items: center; gap: 12px; }
+.patch-result-symbol { display: grid; width: 31px; height: 31px; flex: 0 0 auto; place-items: center; border-radius: 9px; background: #d7efde; color: #1f885c; font-weight: 800; }
+.patch-result.failed .patch-result-symbol { background: #fbe2db; color: #b55648; }
+.patch-result.unknown .patch-result-symbol { background: #f9edc8; color: #977126; }
+.patch-result-titles strong, .patch-result-titles code { display: block; }
+.patch-result-titles strong { color: #254e38; font-size: 13px; }
+.patch-result-titles code { margin-top: 3px; color: #829589; font: 11px Consolas, monospace; overflow-wrap: anywhere; }
+.patch-result-message { margin: 13px 0 0; color: #516f5c; font-size: 12px; overflow-wrap: anywhere; }
+.patch-result-note { margin: 11px 0 0; color: #618270; font-size: 11px; }
+.patch-response { margin-top: 15px; border-top: 1px solid #dce9dd; }
+.patch-response summary { padding-top: 13px; color: #538169; cursor: pointer; font-size: 11px; font-weight: 700; }
+.patch-response pre { max-height: 360px; overflow: auto; margin: 10px 0 0; padding: 13px; border: 1px solid #deebe1; border-radius: 10px; background: #fff; color: #254332; font: 11px/1.5 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 820px) { .sidebar-group-label { display: none; } .patch-workspace { padding: 23px 22px; } }
+@media (max-width: 620px) { .sidebar-group-label { display: block; flex: 0 0 100%; width: 100%; margin-top: 6px; padding: 11px 7px 3px; border-top-color: rgba(211, 250, 225, .18); color: #90bea8; font-size: 9px; } .patch-workspace { padding: 18px 15px; } .patch-intro { padding: 18px; } .patch-intro h2 { font-size: 20px; } .patch-card { padding: 18px; } .patch-mode, .patch-confirm { width: 100%; } }
+
+.header-state.offline { border-color: #efd8c0; background: #fff6eb; color: #a46430; }
+.header-state.offline .online-dot { background: #df9852; box-shadow: 0 0 0 3px #f9e9d5; }
+.connection-banner { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin: 17px 32px 0; padding: 15px 17px; border: 1px solid #edc9b7; border-radius: 13px; background: #fff8f2; color: #844524; box-shadow: 0 8px 18px rgba(136, 75, 31, .07); }
+.connection-banner strong { display: block; font-size: 12px; }
+.connection-banner p { margin: 3px 0 0; font-size: 11px; line-height: 1.45; }
+.connection-banner button { flex: 0 0 auto; min-height: 34px; padding: 0 12px; border: 1px solid #ddb594; border-radius: 8px; background: #fff; color: #99572f; cursor: pointer; font-size: 11px; font-weight: 700; }
+.connection-banner button:hover { background: #fff0e2; }
+.scoring-mode { display: flex; gap: 6px; width: fit-content; max-width: 100%; padding: 5px; border: 1px solid #d4e8db; border-radius: 12px; background: #f0f6f1; }
+.scoring-mode button { min-width: 155px; padding: 10px 13px; border: 1px solid transparent; border-radius: 9px; background: transparent; color: #688274; cursor: pointer; text-align: left; }
+.scoring-mode button.active { border-color: #b8dec5; background: #fff; color: #187954; box-shadow: 0 3px 10px rgba(27, 101, 63, .1); }
+.scoring-mode button:hover:not(:disabled) { color: #126c4d; }
+.scoring-mode button:focus-visible { outline: 3px solid #8bd1a6; outline-offset: 2px; }
+.scoring-mode button:disabled { cursor: wait; opacity: .6; }
+.scoring-mode strong, .scoring-mode small { display: block; }
+.scoring-mode strong { font-size: 12px; }.scoring-mode small { margin-top: 3px; font: 10px Consolas, monospace; }
+.scoring-mode-hint { margin: -6px 0 1px; color: #799383; font-size: 11px; }
+@media (max-width: 620px) { .connection-banner { align-items: stretch; flex-direction: column; margin: 12px 15px 0; }.connection-banner button { align-self: flex-start; }.scoring-mode { width: 100%; }.scoring-mode button { min-width: 0; flex: 1; } }
+.app-header { flex-wrap: wrap; gap: 12px 24px; }
+.header-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; }
+.api-target { display: grid; gap: 4px; color: #365e50; font-size: 12px; font-weight: 700; }
+.api-target select { min-height: 34px; max-width: 100%; padding: 4px 28px 4px 10px; border: 1px solid #bed8cc; border-radius: 8px; background: #f4faf7; color: #154b37; font: inherit; cursor: pointer; }
+.api-target select:focus-visible { outline: 2px solid #26845c; outline-offset: 2px; }
+
+.sidebar-link:disabled{opacity:.5;cursor:default}</style>
+</head>
+<body>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+
+  <div class="workspace-shell">
+  <aside class="sidebar" aria-label="Разделы">
+    <div class="sidebar-brand"><span><strong>Operator</strong><small>Tools</small></span></div>
+    <div class="sidebar-label">РАБОЧЕЕ МЕСТО</div>
+    <nav class="sidebar-nav" aria-label="Инструменты">
+      <button id="navSync" class="sidebar-link active" type="button" aria-current="page"><span class="sidebar-icon" aria-hidden="true">↻</span><span>Синхронизация</span></button>
+      <button disabled title="В Демонстрации — только синхронизация" id="navJson" class="sidebar-link" type="button"><span class="sidebar-icon code" aria-hidden="true">{ }</span><span>Get JSON</span></button>
+      <div class="sidebar-label sidebar-group-label">ДОПОЛНИТЕЛЬНЫЕ ПАТЧИ</div>
+      <button disabled title="В Демонстрации — только синхронизация" id="navDelete" class="sidebar-link" type="button"><span class="sidebar-icon" aria-hidden="true">⌫</span><span>Delete Preview</span></button>
+      <button disabled title="В Демонстрации — только синхронизация" id="navScoring" class="sidebar-link" type="button"><span class="sidebar-icon" aria-hidden="true">◈</span><span>Уровень риска</span></button>
+      <button disabled title="В Демонстрации — только синхронизация" id="navDistrict" class="sidebar-link" type="button"><span class="sidebar-icon" aria-hidden="true">⌖</span><span>Район компании</span></button>
+      <button disabled title="В Демонстрации — только синхронизация" id="navArchive" class="sidebar-link" type="button"><span class="sidebar-icon" aria-hidden="true">▣</span><span>Отправка в архив</span></button>
+    </nav>
+    <div class="sidebar-bottom"><span class="online-dot"></span> Локальная версия <strong>10.0.3</strong></div>
+  </aside>
+  <main class="page-shell">
+    <header class="app-header">
+      <div><span class="header-kicker">ИНСТРУМЕНТЫ ОПЕРАТОРА</span><h1 id="pageTitle">Синхронизация документов</h1></div>
+      <div class="header-controls">
+        
+        <span id="connectionIndicator" class="header-state"><span class="online-dot"></span><span id="connectionText">Локальная программа работает</span></span>
+      </div>
+    </header>
+    
+
+    <div id="syncView">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-content">
+        <h2 id="hero-title">Синхронизация</h2>
+        <p class="hero-copy">Загрузите XLSX или вставьте Roaming ID. Обычные документы и филиалы можно обработать в одной партии.</p>
+      </div>
+      
+    </section>
+
+    <div id="syncWorkspace" class="workspace-view">
+    <section class="panel input-panel" aria-labelledby="input-title">
+      <div class="section-heading">
+        <div class="heading-group">
+          <span class="step-number">1</span>
+          <div>
+            <p class="step">ДАННЫЕ КЛИЕНТА</p>
+            <h2 id="input-title">Что нужно синхронизировать</h2>
+          </div>
+        </div>
+        <span id="idCounter" class="counter">0 / 10 000 ID</span>
+      </div>
+
+      <form id="syncForm" novalidate>
+        <div id="excelDropZone" class="excel-drop-zone">
+          <input id="excelFileInput" class="sr-only" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+          <div class="excel-icon" aria-hidden="true">X</div>
+          <div class="excel-drop-copy">
+            <strong>Есть выгрузка Excel?</strong>
+            <p>Загрузите XLSX — инструмент сам найдёт ID, определит ИНН для каждой строки, удалит повторы и распознает коды филиалов.</p>
+          </div>
+          <button id="excelChooseButton" class="button secondary compact" type="button">Выбрать XLSX</button>
+        </div>
+
+        <div id="excelImportPanel" class="excel-import-panel" hidden>
+          <div class="excel-import-heading">
+            <div>
+              <span class="excel-ready-label">Excel подготовлен</span>
+              <strong id="excelFileName">—</strong>
+            </div>
+            <button id="excelRemoveButton" class="button ghost compact" type="button">Убрать файл</button>
+          </div>
+          <div id="excelImportStats" class="excel-import-stats" aria-live="polite"></div>
+          <div id="excelImportGroups" class="excel-import-groups"></div>
+          <div id="excelBatchControls" class="excel-batch-controls" hidden>
+            <button id="excelPreviousBatchButton" class="button secondary compact" type="button">Предыдущая партия</button>
+            <div>
+              <strong id="excelBatchLabel">Партия 1 из 1</strong>
+              <span id="excelBatchRange">Документы 1–10 000</span>
+            </div>
+            <button id="excelNextBatchButton" class="button secondary compact" type="button">Следующая партия</button>
+          </div>
+          <p id="excelImportNote" class="excel-import-note"></p>
+        </div>
+
+        <div class="manual-divider"><span>или введите данные вручную</span></div>
+
+        <div class="form-grid">
+          <div class="inn-stack"><label class="field inn-field">
+            <span>ИНН</span>
+            <input id="innInput" name="inn" inputmode="numeric" autocomplete="off" placeholder="Например, 300000001" maxlength="14" required>
+            <small>При ручном вводе — один ИНН для всех документов. При импорте Excel ИНН назначается каждой строке автоматически.</small>
+          </label>
+          <div class="saved-inn-box">
+            <div class="saved-inn-caption"><strong>Частые клиенты</strong><span id="savedInnCount">0</span></div>
+            <select id="savedInnSelect" aria-label="Выбрать сохранённую компанию"><option value="">Выбрать компанию…</option></select>
+            <div class="saved-inn-actions"><button id="savedInnOpen" type="button">+ Сохранить ИНН</button><button id="savedInnRemove" type="button" disabled>Удалить</button></div>
+            <div id="savedInnEditor" class="saved-inn-editor" hidden><label for="savedInnName">Название компании</label><input id="savedInnName" maxlength="60" placeholder="Например, Atlas Retail"><button id="savedInnSave" type="button">Сохранить</button></div>
+            <p id="savedInnStatus" class="saved-inn-status" role="status" hidden></p>
+          </div></div>
+
+          <label class="field ids-field">
+            <span>Roaming ID, ссылки или текст сообщения</span>
+            <textarea id="idsInput" name="ids" rows="8" spellcheck="false" placeholder="Можно вставить сообщение целиком:&#10;&#10;Assalomu alaykum, синхронизируйте документ&#10;https://example.com/doc/6a71eec5e20b7f97bab69bc2" required></textarea>
+            <small>Инструмент сам найдёт 24-символьные ID внутри текста и ссылок. Дубликаты будут удалены.</small>
+            <div id="detectedIds" class="detected-ids" aria-live="polite">Вставьте ID, ссылки или сообщение из helpdesk.</div>
+          </label>
+        </div>
+
+        <div id="branchModeCard" class="branch-mode-card">
+          <div class="branch-mode-summary">
+            <label class="branch-toggle">
+              <input id="branchModeInput" name="branchMode" type="checkbox">
+              <span class="toggle-track" aria-hidden="true"><span></span></span>
+              <span class="branch-toggle-label">Искать также в филиалах</span>
+            </label>
+            <p>Обычные документы будут проверены первыми, затем инструмент перейдёт к филиалам.</p>
+          </div>
+          <span id="branchModeBadge" class="branch-mode-badge">Обычный режим · до 18 запросов</span>
+
+          <div id="branchOptions" class="branch-options" hidden>
+            <label class="field branch-field">
+              <span>Код филиала — необязательно</span>
+              <input id="branchCodeInput" name="branchCode" inputmode="numeric" autocomplete="off" placeholder="Например, 00022" maxlength="5">
+              <small>Если код известен, можно ввести от 1 до 99999 — инструмент сам добавит нули. Без кода автоматический поиск проверит 00001–00060.</small>
+            </label>
+            <div class="branch-search-note">
+              <span class="branch-search-icon" aria-hidden="true">⌁</span>
+              <div>
+                <strong>Быстрый смешанный поиск</strong>
+                <p>Обычная организация проверяется первой. Затем до 16 запросов к филиалам выполняются параллельно; найденный код становится приоритетным для следующих документов.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="formError" class="form-error" role="alert" hidden></div>
+
+        <div class="actions">
+          <button id="startButton" class="button primary" type="submit"><span class="button-play" aria-hidden="true"></span> Запустить синхронизацию</button>
+          <button id="stopButton" class="button danger" type="button" hidden>Остановить</button>
+          <button id="clearButton" class="button secondary" type="button">Очистить форму</button>
+        </div>
+      </form>
+    </section>
+    </div>
+
+
+    <section id="progressPanel" class="panel progress-panel" aria-labelledby="progress-title" hidden>
+      <div class="progress-copy">
+        <div class="heading-group">
+          <span class="step-number">2</span>
+          <div>
+            <p class="step">ОБРАБОТКА</p>
+            <h2 id="progress-title">Синхронизация документов</h2>
+          </div>
+        </div>
+        <strong id="progressText">0 / 0</strong>
+      </div>
+      <div class="progress-track" aria-hidden="true"><div id="progressBar" class="progress-bar"></div></div>
+      <p id="currentStatus" class="current-status" aria-live="polite">Подготовка…</p>
+    </section>
+
+    <section id="resultsPanel" class="panel results-panel" aria-labelledby="results-title" hidden>
+      <div class="section-heading results-heading">
+        <div class="heading-group">
+          <span class="step-number complete">✓</span>
+          <div>
+            <p class="step">РЕЗУЛЬТАТ</p>
+            <h2 id="results-title">Итог синхронизации</h2>
+          </div>
+        </div>
+      </div>
+
+      <div class="summary-grid" aria-live="polite">
+        <div class="summary-card">
+          <span>Обработано</span>
+          <strong id="processedCount">0</strong>
+          <small>всего документов</small>
+        </div>
+        <div class="summary-card success">
+          <span>Синхронизировано</span>
+          <strong id="successCount">0</strong>
+          <small>ссылка готова</small>
+        </div>
+        <div class="summary-card failed">
+          <span>Без результата</span>
+          <strong id="failedCount">0</strong>
+          <small>нужна проверка</small>
+        </div>
+      </div>
+
+      <section class="client-message-card" aria-labelledby="client-message-title">
+        <div class="client-message-heading">
+          <div class="message-title-group">
+            <span class="message-icon" aria-hidden="true">↗</span>
+            <div>
+              <p class="client-kicker">ГОТОВО ДЛЯ ОТПРАВКИ</p>
+              <h3 id="client-message-title">Сообщение клиенту</h3>
+            </div>
+          </div>
+          <div class="result-actions">
+            <button id="copyButton" class="button primary compact" type="button">Копировать для клиента</button>
+            <button id="txtButton" class="button secondary compact" type="button">Скачать TXT</button>
+          </div>
+        </div>
+        <div id="clientMessagePreview" class="client-message-preview" aria-live="polite">
+          Сообщение появится после обработки первого документа.
+        </div>
+      </section>
+
+      <div class="technical-heading">
+        <div>
+          <p class="step">ДЛЯ ОПЕРАТОРА</p>
+          <h3>Технические результаты</h3>
+          <p>Подробные данные по каждому запросу</p>
+          <p id="technicalResultsNote" class="technical-results-note" hidden></p>
+        </div>
+        <button id="csvButton" class="button secondary compact" type="button">Скачать CSV для отчёта</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Roaming ID / результат</th>
+              <th>Unique ID</th>
+              <th>Параметры</th>
+              <th>Отправитель</th>
+              <th>Получатель</th>
+              <th>Статус / сообщение</th>
+            </tr>
+          </thead>
+          <tbody id="resultsBody"></tbody>
+        </table>
+      </div>
+    </section>
+    </div>
+
+    <footer>
+      <span class="footer-shield" aria-hidden="true">✓</span>
+      <p>Документы не сохраняются. Сохранённые ИНН остаются только на этом компьютере.</p>
+    </footer>
+  </main>
+  </div>
+
+  
+<script>(() => {
+  let seed = 7, files = 0, saved = [{inn: '300000001', name: 'Atlas Retail'}, {inn: '300000002', name: 'Navoiy Med'}];
+  const hex = n => { let s = ''; while (s.length < n) { seed = (seed * 48271) % 2147483647; s += (seed % 16).toString(16); } return s; };
+  const queue = new Set(); // документы большого файла идут быстро, иначе партия займёт минуты
+  const excel = () => {
+    const big = files++ % 2 === 0, total = big ? 12480 : 12;
+    const documents = Array.from({length: total}, (_, i) => {
+      const inn = '30000000' + (big ? 1 + i % 3 : 1), branchCode = big && i % 9 === 0 ? '00022' : '';
+      const roamingId = hex(24);
+      if (big) queue.add(roamingId);
+      return {roamingId, inn, branchCode, sheet: 'Лист1', row: i + 2};
+    });
+    const groups = [...new Set(documents.map(d => d.inn))].map(inn => {
+      const own = documents.filter(d => d.inn === inn);
+      return {inn, count: own.length, branchCount: own.filter(d => d.branchCode).length};
+    });
+    return {fileName: big ? 'документы-ноябрь.xlsx' : 'обращение-клиента.xlsx', documents, groups, warnings: [], summary: {
+      documents: total, uniqueInns: groups.length, branchDocuments: documents.filter(d => d.branchCode).length, duplicates: big ? 36 : 2}};
+  };
+  let asked = 0;
+  const sync = async ({roamingId, inn, branchMode, branchCode}, signal) => {
+    const n = ++asked;
+    const durationMs = queue.has(roamingId) ? 5 : 500 + n * 137 % 600;
+    await new Promise(r => setTimeout(r, durationMs));
+    if (signal?.aborted) throw new DOMException('', 'AbortError');
+    const base = {roamingId, inn, branchMode, branchCode, durationMs, attempts: 1 + n % 4};
+    if (n % 12 === 6) return {...base, status: 'not_found', success: false, attempts: 18, message: 'Документ не найден'};
+    return {...base, status: 'synced', success: true, apiSuccess: true, uniqueId: hex(32), contractorType: n % 2, modelType: n % 3,
+      otpravitelInn: inn, otpravitelStatus: 'Подписан', poluchatelInn: '300000009', poluchatelStatus: 'Ожидает подписи', roamingStatus: 'Доставлен', message: 'Документ синхронизирован'};
+  };
+  window.fetch = async (url, {body, signal} = {}) => {
+    let data = {};
+    if (url === '/api/import-xlsx') { await new Promise(r => setTimeout(r, 700)); data = excel(); }
+    else if (url === '/api/sync-one') data = await sync(JSON.parse(body), signal);
+    else if (url === '/api/saved-inns/remove') data = {items: saved = saved.filter(s => s.inn !== JSON.parse(body).inn)};
+    else if (url === '/api/saved-inns') {
+      if (body) { const s = JSON.parse(body); saved = [...saved.filter(o => o.inn !== s.inn), s]; }
+      data = {items: saved};
+    }
+    return new Response(JSON.stringify(data), {headers: {'Content-Type': 'application/json'}});
+  };
+})();</script>
+<script>"use strict";
+
+(function exposeIdParser(root) {
+  const HEX_24_PATTERN = /(^|[^0-9a-f])([0-9a-f]{24})(?=$|[^0-9a-f])/gi;
+  const INVISIBLE_CHARACTERS = /[\u200B-\u200D\u2060\uFEFF]/g;
+
+  function decodeSafely(value) {
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
+  }
+
+  function buildInputVariants(value) {
+    const raw = String(value || "");
+    const withoutInvisible = raw.replace(INVISIBLE_CHARACTERS, "");
+    const htmlNormalized = withoutInvisible
+      .replace(/&amp;/gi, "&")
+      .replace(/&#x2f;/gi, "/")
+      .replace(/&#47;/g, "/");
+    const decodedOnce = decodeSafely(htmlNormalized);
+    const decodedTwice = decodeSafely(decodedOnce);
+    return [raw, withoutInvisible, htmlNormalized, decodedOnce, decodedTwice];
+  }
+
+  function extractRoamingIds(value) {
+    const unique = [];
+    const seen = new Set();
+
+    for (const variant of buildInputVariants(value)) {
+      HEX_24_PATTERN.lastIndex = 0;
+      let match;
+      while ((match = HEX_24_PATTERN.exec(variant)) !== null) {
+        const id = match[2].toLowerCase();
+        if (!seen.has(id)) {
+          seen.add(id);
+          unique.push(id);
+        }
+
+        // Граничный символ входит в совпадение. Возвращаемся на один символ,
+        // чтобы корректно распознать соседний ID после пробела или слеша.
+        if (match[1]) HEX_24_PATTERN.lastIndex -= 1;
+      }
+    }
+    return unique;
+  }
+
+  const api = { extractRoamingIds };
+  root.IdParser = api;
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
+<script>"use strict";
+
+const MAX_IDS = 10_000;
+const CLIENT_MESSAGE_UI_LIMIT = 1_000;
+const RESULT_ROWS_UI_LIMIT = 1_000;
+const DOCUMENT_CONCURRENCY = 4;
+const DOCUMENT_DETAILS_BASE = "https://example.com/doc/";
+const SUPPORT_BOT_URL = "https://t.me/demo_support_bot";
+const elements = {
+  form: document.querySelector("#syncForm"),
+  inn: document.querySelector("#innInput"),
+  ids: document.querySelector("#idsInput"),
+  excelFile: document.querySelector("#excelFileInput"),
+  excelChoose: document.querySelector("#excelChooseButton"),
+  excelRemove: document.querySelector("#excelRemoveButton"),
+  excelDropZone: document.querySelector("#excelDropZone"),
+  excelPanel: document.querySelector("#excelImportPanel"),
+  excelFileName: document.querySelector("#excelFileName"),
+  excelStats: document.querySelector("#excelImportStats"),
+  excelGroups: document.querySelector("#excelImportGroups"),
+  excelBatchControls: document.querySelector("#excelBatchControls"),
+  excelPreviousBatch: document.querySelector("#excelPreviousBatchButton"),
+  excelNextBatch: document.querySelector("#excelNextBatchButton"),
+  excelBatchLabel: document.querySelector("#excelBatchLabel"),
+  excelBatchRange: document.querySelector("#excelBatchRange"),
+  excelNote: document.querySelector("#excelImportNote"),
+  branchMode: document.querySelector("#branchModeInput"),
+  branchModeCard: document.querySelector("#branchModeCard"),
+  branchModeBadge: document.querySelector("#branchModeBadge"),
+  branchOptions: document.querySelector("#branchOptions"),
+  branchCode: document.querySelector("#branchCodeInput"),
+  detectedIds: document.querySelector("#detectedIds"),
+  counter: document.querySelector("#idCounter"),
+  error: document.querySelector("#formError"),
+  start: document.querySelector("#startButton"),
+  stop: document.querySelector("#stopButton"),
+  clear: document.querySelector("#clearButton"),
+  progressPanel: document.querySelector("#progressPanel"),
+  progressText: document.querySelector("#progressText"),
+  progressBar: document.querySelector("#progressBar"),
+  currentStatus: document.querySelector("#currentStatus"),
+  resultsPanel: document.querySelector("#resultsPanel"),
+  resultsBody: document.querySelector("#resultsBody"),
+  technicalResultsNote: document.querySelector("#technicalResultsNote"),
+  processed: document.querySelector("#processedCount"),
+  succeeded: document.querySelector("#successCount"),
+  failed: document.querySelector("#failedCount"),
+  copy: document.querySelector("#copyButton"),
+  txt: document.querySelector("#txtButton"),
+  csv: document.querySelector("#csvButton"),
+  clientPreview: document.querySelector("#clientMessagePreview"),
+};
+
+let running = false;
+let stopRequested = false;
+const activeJobs = new Map();
+let results = [];
+let importedBatch = null;
+let importedBatchIndex = 0;
+
+function parseRoamingIds(value) {
+  return window.IdParser.extractRoamingIds(value);
+}
+
+function compactInn(value) {
+  return value.replace(/\s+/g, "");
+}
+
+function createRunId() {
+  if (window.crypto && typeof window.crypto.randomUUID === "function") {
+    return window.crypto.randomUUID();
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 14)}`;
+}
+
+function normalizeBranchCode(value) {
+  const digits = value.replace(/\D/g, "");
+  if (!digits) return "";
+  const number = Number.parseInt(digits, 10);
+  if (!Number.isInteger(number) || number < 1 || number > 99999) {
+    throw new Error("Известный код филиала должен быть числом от 1 до 99999.");
+  }
+  return String(number).padStart(5, "0");
+}
+
+function currentImportedDocuments() {
+  if (!importedBatch) return [];
+  const start = importedBatchIndex * MAX_IDS;
+  return importedBatch.documents.slice(start, start + MAX_IDS);
+}
+
+function resetResultsView() {
+  results = [];
+  elements.resultsBody.replaceChildren();
+  elements.progressPanel.hidden = true;
+  elements.resultsPanel.hidden = true;
+  updateSummary();
+}
+
+function requiresTxtOnly() {
+  if (results.length > CLIENT_MESSAGE_UI_LIMIT) return true;
+  return Boolean(importedBatch && importedBatch.documents.length > CLIENT_MESSAGE_UI_LIMIT);
+}
+
+function applyExcelBatch(index) {
+  if (!importedBatch) return;
+  const total = importedBatch.documents.length;
+  const batchCount = Math.max(1, Math.ceil(total / MAX_IDS));
+  importedBatchIndex = Math.max(0, Math.min(index, batchCount - 1));
+  const documents = currentImportedDocuments();
+  const start = importedBatchIndex * MAX_IDS;
+  const end = start + documents.length;
+  const inns = Array.from(new Set(documents.map((item) => item.inn)));
+
+  elements.excelBatchControls.hidden = batchCount <= 1;
+  elements.excelBatchLabel.textContent = `Партия ${importedBatchIndex + 1} из ${batchCount}`;
+  elements.excelBatchRange.textContent = `Документы ${start + 1}–${end} из ${total}`;
+  elements.excelPreviousBatch.disabled = importedBatchIndex === 0;
+  elements.excelNextBatch.disabled = importedBatchIndex >= batchCount - 1;
+  elements.ids.value = documents.map((item) => item.roamingId).join("\n");
+  elements.inn.value = inns.length === 1 ? inns[0] : "";
+  elements.inn.placeholder = inns.length > 1 ? `${inns.length} ИНН в текущей партии` : "ИНН определён из Excel";
+  elements.start.textContent = batchCount > 1
+    ? `Запустить партию ${importedBatchIndex + 1}`
+    : "Запустить синхронизацию";
+  resetResultsView();
+  updateCounter();
+  showError("");
+}
+
+function clearExcelImport({ clearManualFields = false } = {}) {
+  importedBatch = null;
+  importedBatchIndex = 0;
+  elements.excelFile.value = "";
+  elements.excelPanel.hidden = true;
+  elements.excelStats.replaceChildren();
+  elements.excelGroups.replaceChildren();
+  elements.excelBatchControls.hidden = true;
+  elements.excelNote.textContent = "";
+  elements.excelNote.classList.remove("warning");
+  elements.inn.readOnly = false;
+  elements.ids.readOnly = false;
+  elements.inn.placeholder = "Например, 300000001";
+  elements.start.textContent = "Запустить синхронизацию";
+  if (clearManualFields) {
+    elements.inn.value = "";
+    elements.ids.value = "";
+  }
+  updateCounter();
+}
+
+function renderExcelImport(data) {
+  importedBatch = data;
+  const summary = data.summary || {};
+  const groups = data.groups || [];
+
+  elements.excelFileName.textContent = data.fileName || "Excel-файл";
+  elements.excelPanel.hidden = false;
+  elements.excelStats.replaceChildren();
+  const stats = [
+    [summary.documents || 0, "документов"],
+    [summary.uniqueInns || 0, "ИНН"],
+    [summary.branchDocuments || 0, "с кодом филиала"],
+    [summary.duplicates || 0, "повторов удалено"],
+  ];
+  for (const [value, label] of stats) {
+    const card = document.createElement("div");
+    card.className = "excel-stat";
+    card.append(textNode("strong", "", String(value)), textNode("span", "", label));
+    elements.excelStats.append(card);
+  }
+
+  elements.excelGroups.replaceChildren();
+  groups.slice(0, 12).forEach((group) => {
+    const chip = document.createElement("span");
+    chip.className = "excel-group-chip";
+    const branchText = group.branchCount ? ` · филиалы: ${group.branchCount}` : "";
+    chip.append(
+      document.createTextNode("ИНН "),
+      textNode("strong", "", group.inn),
+      document.createTextNode(` · ${group.count} ID${branchText}`)
+    );
+    elements.excelGroups.append(chip);
+  });
+  if (groups.length > 12) {
+    elements.excelGroups.append(textNode("span", "excel-group-chip", `Ещё групп: ${groups.length - 12}`));
+  }
+
+  const warnings = data.warnings || [];
+  elements.excelNote.textContent = warnings.length
+    ? warnings.join(" ")
+    : "Очередь готова. ИНН и известный код филиала будут передаваться отдельно для каждого документа.";
+  elements.excelNote.classList.toggle("warning", warnings.length > 0);
+
+  elements.inn.readOnly = true;
+  elements.ids.readOnly = true;
+  applyExcelBatch(0);
+}
+
+async function importExcelFile(file) {
+  if (running || !file) return;
+  if (!file.name.toLowerCase().endsWith(".xlsx")) {
+    showError("Поддерживается только формат .xlsx. Сохраните старый .xls как .xlsx.");
+    return;
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    showError("Excel-файл превышает допустимый размер 15 МБ.");
+    return;
+  }
+
+  const previous = elements.excelChoose.textContent;
+  elements.excelChoose.disabled = true;
+  elements.excelChoose.textContent = "Читаем файл…";
+  showError("");
+  try {
+    const response = await fetch("/api/import-xlsx", {
+      method: "POST",
+      headers: {
+        "Content-Type": file.type || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "X-File-Name": encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    let data;
+    try {
+      data = await response.json();
+    } catch {
+      throw new Error(`Локальный сервис не смог прочитать Excel (HTTP ${response.status}).`);
+    }
+    if (!response.ok) throw new Error(data.error || `Ошибка импорта Excel: HTTP ${response.status}`);
+    renderExcelImport(data);
+  } catch (error) {
+    clearExcelImport();
+    showError(error.message || "Не удалось прочитать Excel-файл.");
+  } finally {
+    elements.excelChoose.textContent = previous;
+    elements.excelChoose.disabled = false;
+  }
+}
+
+function updateBranchModeUi() {
+  const enabled = elements.branchMode.checked;
+  elements.branchModeCard.classList.toggle("enabled", enabled);
+  elements.branchOptions.hidden = !enabled;
+
+  if (!enabled) {
+    elements.branchModeBadge.textContent = "Обычный режим · до 18 запросов";
+    return;
+  }
+
+  const rawCode = elements.branchCode.value.trim();
+  if (!rawCode) {
+    elements.branchModeBadge.textContent = "Обычные + филиалы · до 1098 запросов";
+    return;
+  }
+
+  try {
+    const code = normalizeBranchCode(rawCode);
+    elements.branchModeBadge.textContent = `Обычные + филиал ${code} · до 36 запросов`;
+  } catch {
+    elements.branchModeBadge.textContent = "Проверьте код филиала";
+  }
+}
+
+function updateCounter() {
+  const ids = importedBatch
+    ? currentImportedDocuments().map((item) => item.roamingId)
+    : parseRoamingIds(elements.ids.value);
+  const count = ids.length;
+  elements.counter.textContent = `${count} / ${MAX_IDS} ID`;
+  elements.counter.classList.toggle("over", count > MAX_IDS);
+  renderDetectedIds(ids);
+}
+
+function renderDetectedIds(ids) {
+  elements.detectedIds.replaceChildren();
+  elements.detectedIds.classList.remove("found", "not-found");
+
+  if (importedBatch) {
+    elements.detectedIds.classList.add("found");
+    const total = importedBatch.documents.length;
+    const batchCount = Math.max(1, Math.ceil(total / MAX_IDS));
+    elements.detectedIds.textContent = batchCount > 1
+      ? `Текущая партия: ${ids.length} ID. Всего в Excel: ${total}. Партия ${importedBatchIndex + 1} из ${batchCount}.`
+      : `Очередь сформирована из Excel: ${ids.length} уникальных roaming ID.`;
+    return;
+  }
+
+  if (!elements.ids.value.trim()) {
+    elements.detectedIds.textContent = "Вставьте ID, ссылки или сообщение из helpdesk.";
+    return;
+  }
+
+  if (ids.length === 0) {
+    elements.detectedIds.classList.add("not-found");
+    elements.detectedIds.textContent = "ID пока не найден. Вставьте ссылку или сообщение полностью — roaming ID должен содержать 24 символа.";
+    return;
+  }
+
+  elements.detectedIds.classList.add("found");
+  const label = document.createElement("span");
+  label.className = "detected-label";
+  label.textContent = `Распознано ${ids.length}:`;
+  elements.detectedIds.append(label);
+  ids.slice(0, 8).forEach((id) => {
+    const chip = document.createElement("span");
+    chip.className = "detected-chip";
+    chip.textContent = id;
+    elements.detectedIds.append(chip);
+  });
+  if (ids.length > 8) {
+    elements.detectedIds.append(document.createTextNode(` и ещё ${ids.length - 8}`));
+  }
+}
+
+function showError(message) {
+  elements.error.textContent = message;
+  elements.error.hidden = !message;
+}
+
+function validateForm() {
+  const branchMode = elements.branchMode.checked;
+  const branchCode = branchMode ? normalizeBranchCode(elements.branchCode.value) : "";
+
+  if (importedBatch) {
+    const documents = currentImportedDocuments();
+    if (documents.length === 0) {
+      throw new Error("В Excel не найдено документов для запуска.");
+    }
+    const items = documents.map((document) => {
+      const detectedBranchCode = document.branchCode || "";
+      const effectiveBranchCode = detectedBranchCode || branchCode;
+      return {
+        roamingId: document.roamingId,
+        inn: document.inn,
+        branchMode: Boolean(effectiveBranchCode) || branchMode,
+        branchCode: effectiveBranchCode,
+        source: { sheet: document.sheet, row: document.row },
+      };
+    });
+    if (items.some((item) => !/^\d{9,14}$/.test(item.inn))) {
+      throw new Error("Для части строк Excel не удалось определить корректный ИНН.");
+    }
+    return { items, branchCode };
+  }
+
+  const inn = compactInn(elements.inn.value);
+  const ids = parseRoamingIds(elements.ids.value);
+
+  if (!/^\d{9,14}$/.test(inn)) {
+    throw new Error("Проверьте ИНН: допустимы только 9–14 цифр.");
+  }
+  if (ids.length === 0) {
+    throw new Error("Не найден ни один корректный roaming ID. Вставьте ID, ссылку или сообщение полностью.");
+  }
+  if (ids.length > MAX_IDS) {
+    throw new Error(`Допустимо не более ${MAX_IDS} уникальных roaming ID за один запуск.`);
+  }
+
+  return {
+    items: ids.map((roamingId) => ({ roamingId, inn, branchMode, branchCode, source: null })),
+    branchCode,
+  };
+}
+
+function setRunning(value) {
+  running = value;
+  elements.inn.disabled = value;
+  elements.ids.disabled = value;
+  elements.branchMode.disabled = value;
+  elements.branchCode.disabled = value;
+  elements.excelFile.disabled = value;
+  elements.excelChoose.disabled = value;
+  elements.excelRemove.disabled = value;
+  if (importedBatch) {
+    const batchCount = Math.max(1, Math.ceil(importedBatch.documents.length / MAX_IDS));
+    elements.excelPreviousBatch.disabled = value || importedBatchIndex === 0;
+    elements.excelNextBatch.disabled = value || importedBatchIndex >= batchCount - 1;
+  } else {
+    elements.excelPreviousBatch.disabled = true;
+    elements.excelNextBatch.disabled = true;
+  }
+  elements.excelDropZone.classList.toggle("disabled", value);
+  elements.start.disabled = value;
+  elements.clear.disabled = value;
+  elements.stop.hidden = !value;
+  if (value) elements.stop.disabled = false;
+}
+
+function setProgress(done, total, text) {
+  const percent = total ? Math.round((done / total) * 100) : 0;
+  elements.progressText.textContent = `${done} / ${total}`;
+  elements.progressBar.style.width = `${percent}%`;
+  elements.currentStatus.textContent = text;
+}
+
+function textNode(tag, className, value) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.textContent = value || "—";
+  return node;
+}
+
+function cellWithLines(main, sub, mono = false) {
+  const td = document.createElement("td");
+  const mainNode = textNode("span", `cell-main${mono ? " mono" : ""}`, main);
+  const subNode = textNode("span", "cell-sub", sub);
+  td.append(mainNode, subNode);
+  return td;
+}
+
+function statusInfo(status) {
+  if (status === "synced") return { label: "Синхронизировано", className: "synced" };
+  if (status === "not_found") return { label: "Не найдено", className: "not-found" };
+  if (status === "processing") return { label: "Проверяется…", className: "processing" };
+  if (status === "stopped") return { label: "Остановлено", className: "error" };
+  return { label: "Ошибка API", className: "error" };
+}
+
+function renderRow(result, index) {
+  if (index >= RESULT_ROWS_UI_LIMIT) return;
+  const old = document.querySelector(`[data-result-index="${index}"]`);
+  const tr = document.createElement("tr");
+  tr.dataset.resultIndex = String(index);
+
+  tr.append(textNode("td", "", String(index + 1)));
+
+  const state = statusInfo(result.status);
+  const idCell = document.createElement("td");
+  idCell.append(
+    textNode("span", `status-pill ${state.className}`, state.label),
+    textNode("span", "cell-main mono", result.roamingId),
+    textNode(
+      "span",
+      "cell-sub",
+      `ИНН ${result.inn || "—"}${result.attempts ? ` · ${result.attempts} запрос(ов), ${formatDuration(result.durationMs)}` : ""}`
+    )
+  );
+  tr.append(idCell);
+
+  tr.append(cellWithLines(result.uniqueId, result.success ? (result.apiSuccess === false ? "ID получен · API success=false" : "ID документа") : "—", true));
+  const params = result.success
+    ? `contractorType ${result.contractorType} · modelType ${result.modelType}`
+    : "—";
+  const branch = result.branchMode
+    ? `branchCode ${result.branchCode || "не найден"}`
+    : "Без филиала";
+  tr.append(cellWithLines(params, branch));
+  tr.append(cellWithLines(result.otpravitelInn, result.otpravitelStatus));
+  tr.append(cellWithLines(result.poluchatelInn, result.poluchatelStatus));
+
+  const messageCell = document.createElement("td");
+  messageCell.className = "message-cell";
+  messageCell.append(
+    textNode("span", "cell-main", result.roamingStatus || "Roaming status: —"),
+    textNode("span", "cell-sub", result.message || "API не вернул сообщение")
+  );
+  tr.append(messageCell);
+
+  if (old) old.replaceWith(tr);
+  else elements.resultsBody.append(tr);
+}
+
+function formatDuration(ms) {
+  if (!Number.isFinite(ms)) return "";
+  if (ms < 1000) return `${ms} мс`;
+  return `${(ms / 1000).toFixed(1)} с`;
+}
+
+function updateSummary(renderMessage = true) {
+  const completed = results.filter((item) => item && item.status !== "processing");
+  const succeeded = completed.filter((item) => item.success).length;
+  elements.processed.textContent = String(completed.length);
+  elements.succeeded.textContent = String(succeeded);
+  elements.failed.textContent = String(completed.length - succeeded);
+  const txtOnly = requiresTxtOnly();
+  elements.copy.hidden = txtOnly;
+  elements.copy.disabled = running || completed.length === 0 || txtOnly;
+  elements.txt.disabled = running || completed.length === 0;
+  elements.csv.disabled = running || completed.length === 0;
+  elements.technicalResultsNote.hidden = results.length <= RESULT_ROWS_UI_LIMIT;
+  if (!elements.technicalResultsNote.hidden) {
+    elements.technicalResultsNote.textContent =
+      `В интерфейсе показаны первые ${RESULT_ROWS_UI_LIMIT.toLocaleString("ru-RU")} документов. Полный технический результат доступен в CSV.`;
+  }
+  if (renderMessage) renderClientMessage();
+}
+
+async function syncOne(roamingId, inn, branchMode, branchCode, preferredBranchCode, runId, apiTarget, signal) {
+  const response = await fetch("/api/sync-one", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API": apiTarget },
+    body: JSON.stringify({ roamingId, inn, branchMode, branchCode, preferredBranchCode, runId }),
+    signal,
+  });
+
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error(`Локальный сервис вернул ответ HTTP ${response.status} без JSON`);
+  }
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  return data;
+}
+
+async function runBatch(items) {
+  const apiTarget = "api";
+  results = new Array(items.length);
+  elements.resultsBody.replaceChildren();
+  elements.progressPanel.hidden = false;
+  elements.resultsPanel.hidden = false;
+  stopRequested = false;
+  const batchRunId = createRunId();
+  setRunning(true);
+  updateSummary();
+  const workerCount = Math.min(DOCUMENT_CONCURRENCY, items.length);
+  setProgress(0, items.length, `Запускаем ${workerCount} параллельных потока обработки…`);
+  const preferredBranchByInn = new Map();
+  let nextIndex = 0;
+  let completedCount = 0;
+  let activeCount = 0;
+
+  async function processDocument(index) {
+    const item = items[index];
+    const { roamingId, inn, branchMode, branchCode } = item;
+    const searchLimit = branchMode ? (branchCode ? 36 : 1098) : 18;
+    const processing = {
+      roamingId,
+      inn,
+      branchMode,
+      branchCode,
+      searchLimit,
+      status: "processing",
+      success: false,
+      attempts: 0,
+      source: item.source,
+    };
+    results[index] = processing;
+    renderRow(processing, index);
+    activeCount += 1;
+    setProgress(
+      completedCount,
+      items.length,
+      `Параллельно проверяется ${activeCount} документ(ов). Сейчас: ${roamingId}`
+    );
+
+    const controller = new AbortController();
+    const documentRunId = `${batchRunId}-${index}`;
+    activeJobs.set(documentRunId, controller);
+    try {
+      const preferredBranchCode = branchCode || preferredBranchByInn.get(inn) || "";
+      const result = await syncOne(
+        roamingId,
+        inn,
+        branchMode,
+        branchCode,
+        preferredBranchCode,
+        documentRunId,
+        apiTarget,
+        controller.signal
+      );
+      results[index] = { ...result, source: item.source };
+      if (branchMode && !branchCode && result.success && result.branchCode) {
+        preferredBranchByInn.set(inn, result.branchCode);
+      }
+    } catch (error) {
+      if (error.name === "AbortError" && stopRequested) {
+        results[index] = {
+          roamingId,
+          inn,
+          branchMode,
+          branchCode,
+          searchLimit,
+          status: "stopped",
+          success: false,
+          attempts: 0,
+          source: item.source,
+          message: "Обработка остановлена оператором. Текущий запрос на сервере мог успеть завершиться.",
+        };
+      } else {
+        results[index] = {
+          roamingId,
+          inn,
+          branchMode,
+          branchCode,
+          searchLimit,
+          status: "api_error",
+          success: false,
+          attempts: 0,
+          source: item.source,
+          message: error.message || "Неизвестная ошибка",
+        };
+      }
+    } finally {
+      activeJobs.delete(documentRunId);
+      activeCount -= 1;
+    }
+
+    renderRow(results[index], index);
+    completedCount += 1;
+    updateSummary(false);
+    setProgress(
+      completedCount,
+      items.length,
+      stopRequested
+        ? `Остановка… Завершено ${completedCount}, активно ${activeCount}.`
+        : `Готово: ${roamingId}. Активно ${activeCount} из ${workerCount}.`
+    );
+  }
+
+  async function worker() {
+    while (!stopRequested) {
+      const index = nextIndex;
+      nextIndex += 1;
+      if (index >= items.length) return;
+      await processDocument(index);
+    }
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+  setRunning(false);
+  const done = results.filter((item) => item && item.status !== "processing").length;
+  updateSummary(true);
+  if (stopRequested) {
+    setProgress(done, items.length, `Остановлено. Обработано ${done} из ${items.length}.`);
+  } else {
+    setProgress(items.length, items.length, `Завершено. Обработано ${items.length} документ(ов).`);
+  }
+}
+
+function csvEscape(value) {
+  const text = value === null || value === undefined ? "" : String(value);
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+function downloadCsv() {
+  const headers = [
+    "Roaming ID", "Введённый ИНН", "Результат", "API success", "Unique ID", "Contractor Type", "Model Type",
+    "Режим филиала", "Branch Code",
+    "Отправитель ИНН", "Статус отправителя", "Получатель ИНН", "Статус получателя",
+    "Roaming Status", "Сообщение", "Число запросов", "Время, мс",
+  ];
+  const rows = results
+    .filter((item) => item && item.status !== "processing")
+    .map((item) => [
+      item.roamingId, item.inn, statusInfo(item.status).label, item.apiSuccess, item.uniqueId,
+      item.contractorType, item.modelType, item.branchMode ? "Да" : "Нет", item.branchCode,
+      item.otpravitelInn, item.otpravitelStatus,
+      item.poluchatelInn, item.poluchatelStatus, item.roamingStatus, item.message,
+      item.attempts, item.durationMs,
+    ]);
+  const csv = [headers, ...rows].map((row) => row.map(csvEscape).join(";")).join("\r\n");
+  const blob = new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `sync-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function friendlyFailureReason(item) {
+  if (item.status === "not_found" && item.branchMode && item.branchCode) {
+    return `Документ не найден для филиала ${item.branchCode}. Проверьте roaming ID, ИНН и код филиала.`;
+  }
+  if (item.status === "not_found" && item.branchMode) {
+    return "Документ не найден ни для одного филиала 00001–00060. Проверьте roaming ID и ИНН.";
+  }
+  if (item.status === "not_found") {
+    return "Документ не найден в системе. Проверьте roaming ID и ИНН.";
+  }
+  if (item.status === "stopped") {
+    return "Проверка документа была остановлена до завершения.";
+  }
+  return "Сервис временно не смог обработать документ. Пожалуйста, повторите попытку позже.";
+}
+
+function buildClientMessage() {
+  const completed = results.filter((item) => item && item.status !== "processing");
+  if (completed.length === 0) return "";
+
+  const synced = completed.filter((item) => item.success && item.uniqueId);
+  const failed = completed.filter((item) => !item.success || !item.uniqueId);
+  const lines = [];
+
+  if (synced.length === 1) {
+    lines.push("По вашему запросу направляем ссылку для просмотра документа:");
+  } else if (synced.length > 1) {
+    lines.push("По вашему запросу направляем ссылки для просмотра документов:");
+  } else {
+    lines.push("По вашему запросу мы проверили указанные документы.");
+  }
+
+  for (const item of synced) {
+    lines.push(`🔗 ${DOCUMENT_DETAILS_BASE}${encodeURIComponent(item.uniqueId)}`);
+  }
+
+  if (failed.length > 0) {
+    lines.push("");
+    lines.push(
+      failed.length === 1
+        ? "По следующему документу требуется дополнительная проверка:"
+        : "По следующим документам требуется дополнительная проверка:"
+    );
+    failed.forEach((item, index) => {
+      if (index > 0) lines.push("");
+      lines.push(`⚠️ Roaming ID: ${item.roamingId}`);
+      lines.push(`Статус: ${friendlyFailureReason(item)}`);
+    });
+  }
+
+  lines.push("");
+  lines.push("Если потребуется дополнительная консультация или возникнут вопросы, будем рады помочь.");
+  lines.push("");
+  lines.push("💙 Хотите получать помощь быстрее? Обращайтесь в наш Telegram-бот сервиса — это удобно и всегда под рукой:");
+  lines.push(`🤖 @demo_support_bot — ${SUPPORT_BOT_URL}`);
+  return lines.join("\n");
+}
+
+function appendLinkedLine(container, line) {
+  const urlPattern = /https:\/\/[^\s]+/g;
+  let cursor = 0;
+  for (const match of line.matchAll(urlPattern)) {
+    container.append(document.createTextNode(line.slice(cursor, match.index)));
+    const link = document.createElement("a");
+    link.href = match[0];
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = match[0];
+    container.append(link);
+    cursor = match.index + match[0].length;
+  }
+  container.append(document.createTextNode(line.slice(cursor)));
+}
+
+function renderClientMessage() {
+  elements.clientPreview.replaceChildren();
+  if (requiresTxtOnly()) {
+    const notice = document.createElement("div");
+    notice.className = "txt-only-notice";
+    notice.append(
+      textNode("strong", "", "Большой объём — сообщение доступно только в TXT"),
+      textNode(
+        "p",
+        "",
+        `В списке больше ${CLIENT_MESSAGE_UI_LIMIT.toLocaleString("ru-RU")} фактур. Чтобы не перегружать интерфейс, полный текст со ссылками формируется только при нажатии «Скачать TXT».`
+      )
+    );
+    elements.clientPreview.append(notice);
+    return;
+  }
+
+  const message = buildClientMessage();
+  if (!message) {
+    elements.clientPreview.textContent = "Сообщение появится после обработки первого документа.";
+    return;
+  }
+
+  const lines = message.split("\n");
+  lines.forEach((line, index) => {
+    appendLinkedLine(elements.clientPreview, line);
+    if (index < lines.length - 1) elements.clientPreview.append(document.createElement("br"));
+  });
+}
+
+async function copySummary() {
+  if (requiresTxtOnly()) return;
+  const text = buildClientMessage();
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.append(textarea);
+    textarea.select();
+    document.execCommand("copy");
+    textarea.remove();
+  }
+  const previous = elements.copy.textContent;
+  elements.copy.textContent = "Скопировано";
+  window.setTimeout(() => { elements.copy.textContent = previous; }, 1500);
+}
+
+async function downloadClientMessage() {
+  const message = buildClientMessage();
+  if (!message) return;
+  const previous = elements.txt.textContent;
+  elements.txt.disabled = true;
+  elements.txt.textContent = "Подготовка…";
+  try {
+    const blob = new Blob(["\uFEFF", message], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `message-${new Date().toISOString().slice(0, 10)}.txt`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    showError(error.message || "Не удалось скачать TXT-файл.");
+  } finally {
+    elements.txt.textContent = previous;
+    elements.txt.disabled = false;
+  }
+}
+
+elements.excelChoose.addEventListener("click", () => importExcelFile(new File(["demo"], "demo.xlsx")));
+elements.excelFile.addEventListener("change", () => {
+  const [file] = elements.excelFile.files;
+  if (file) importExcelFile(file);
+});
+elements.excelRemove.addEventListener("click", () => {
+  if (running) return;
+  clearExcelImport({ clearManualFields: true });
+  elements.inn.focus();
+});
+elements.excelPreviousBatch.addEventListener("click", () => {
+  if (!running) applyExcelBatch(importedBatchIndex - 1);
+});
+elements.excelNextBatch.addEventListener("click", () => {
+  if (!running) applyExcelBatch(importedBatchIndex + 1);
+});
+for (const eventName of ["dragenter", "dragover"]) {
+  elements.excelDropZone.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    if (!running) elements.excelDropZone.classList.add("dragging");
+  });
+}
+for (const eventName of ["dragleave", "drop"]) {
+  elements.excelDropZone.addEventListener(eventName, (event) => {
+    event.preventDefault();
+    elements.excelDropZone.classList.remove("dragging");
+  });
+}
+elements.excelDropZone.addEventListener("drop", (event) => {
+  if (running) return;
+  const [file] = event.dataTransfer.files;
+  if (file) importExcelFile(file);
+});
+
+elements.ids.addEventListener("input", updateCounter);
+elements.inn.addEventListener("input", () => {
+  elements.inn.value = elements.inn.value.replace(/\D/g, "");
+});
+elements.branchMode.addEventListener("change", updateBranchModeUi);
+elements.branchCode.addEventListener("input", () => {
+  elements.branchCode.value = elements.branchCode.value.replace(/\D/g, "").slice(0, 5);
+  updateBranchModeUi();
+});
+elements.branchCode.addEventListener("blur", () => {
+  if (!elements.branchCode.value) return;
+  try {
+    elements.branchCode.value = normalizeBranchCode(elements.branchCode.value);
+  } catch {
+    // Сообщение будет показано при запуске; во время ввода не мешаем оператору.
+  }
+  updateBranchModeUi();
+});
+
+elements.form.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (running) return;
+  showError("");
+  try {
+    const { items, branchCode } = validateForm();
+    if (branchCode) elements.branchCode.value = branchCode;
+    runBatch(items);
+  } catch (error) {
+    showError(error.message);
+  }
+});
+
+elements.stop.addEventListener("click", async () => {
+  stopRequested = true;
+  elements.stop.disabled = true;
+  const jobs = Array.from(activeJobs.entries());
+  elements.currentStatus.textContent = `Останавливаем ${jobs.length} активных документ(ов)…`;
+  try {
+    await Promise.allSettled(jobs.map(([runId]) => fetch("/api/cancel", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ runId }),
+    })));
+  } catch {
+    // Даже если локальный запрос отмены не дошёл, прекращаем ожидание в интерфейсе.
+  } finally {
+    jobs.forEach(([, controller]) => controller.abort());
+  }
+});
+
+elements.clear.addEventListener("click", () => {
+  if (running) return;
+  clearExcelImport({ clearManualFields: true });
+  elements.branchMode.checked = false;
+  elements.branchCode.value = "";
+  results = [];
+  elements.resultsBody.replaceChildren();
+  elements.progressPanel.hidden = true;
+  elements.resultsPanel.hidden = true;
+  showError("");
+  updateCounter();
+  updateBranchModeUi();
+  updateSummary();
+  elements.inn.focus();
+});
+
+elements.copy.addEventListener("click", copySummary);
+elements.txt.addEventListener("click", downloadClientMessage);
+elements.csv.addEventListener("click", downloadCsv);
+elements.copy.disabled = true;
+elements.copy.hidden = false;
+elements.txt.disabled = true;
+elements.csv.disabled = true;
+updateCounter();
+updateBranchModeUi();
+</script>
+<script>(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const uidPattern = /(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])/g;
+  let saved = [];
+
+  async function postJson(path, data, headers = {}) {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(data),
+    });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+    return payload;
+  }
+
+  function savedStatus(message, error = false) {
+    const node = $("savedInnStatus");
+    node.hidden = !message;
+    node.textContent = message;
+    node.classList.toggle("error", error);
+  }
+
+  function renderSavedInns(selectInn = "") {
+    const select = $("savedInnSelect");
+    const current = selectInn || select.value;
+    select.replaceChildren();
+    const prompt = document.createElement("option");
+    prompt.value = "";
+    prompt.textContent = saved.length ? "Выбрать компанию…" : "Пока нет сохранённых ИНН";
+    select.append(prompt);
+    saved.forEach(item => {
+      const option = document.createElement("option");
+      option.value = item.inn;
+      option.textContent = `${item.name} · ${item.inn}`;
+      select.append(option);
+    });
+    select.value = saved.some(item => item.inn === current) ? current : "";
+    $("savedInnCount").textContent = String(saved.length);
+    $("savedInnRemove").disabled = !select.value;
+  }
+
+  async function loadSavedInns() {
+    try {
+      const response = await fetch("/api/saved-inns", { cache: "no-store" });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+      saved = Array.isArray(payload.items) ? payload.items : [];
+      renderSavedInns();
+    } catch (error) { savedStatus(error.message, true); }
+  }
+
+  $("savedInnSelect").addEventListener("change", () => {
+    const inn = $("savedInnSelect").value;
+    $("savedInnRemove").disabled = !inn;
+    if (!inn) return;
+    if ($("innInput").readOnly || $("innInput").disabled) {
+      savedStatus("Сохранённый ИНН можно выбрать в режиме ручного ввода.", true);
+      return;
+    }
+    $("innInput").value = inn;
+    $("innInput").dispatchEvent(new Event("input", { bubbles: true }));
+    savedStatus(`Выбран ИНН ${inn}`);
+  });
+
+  $("savedInnOpen").addEventListener("click", () => {
+    const inn = $("innInput").value.trim();
+    if ($("innInput").readOnly || $("innInput").disabled) {
+      savedStatus("Сохранение доступно при ручном вводе ИНН.", true); return;
+    }
+    if (!/^\d{9,14}$/.test(inn)) { savedStatus("Сначала введите ИНН из 9–14 цифр.", true); $("innInput").focus(); return; }
+    const existing = saved.find(item => item.inn === inn);
+    $("savedInnName").value = existing?.name || "";
+    $("savedInnEditor").hidden = false;
+    savedStatus("");
+    $("savedInnName").focus();
+  });
+
+  $("savedInnSave").addEventListener("click", async () => {
+    const inn = $("innInput").value.trim();
+    const name = $("savedInnName").value.trim();
+    if (!/^\d{9,14}$/.test(inn) || !name || name.length > 60) { savedStatus("Укажите корректный ИНН и название компании.", true); return; }
+    $("savedInnSave").disabled = true;
+    try {
+      const payload = await postJson("/api/saved-inns", { inn, name });
+      saved = payload.items;
+      renderSavedInns(inn);
+      $("savedInnEditor").hidden = true;
+      savedStatus(`${name} сохранён на этом компьютере.`);
+    } catch (error) { savedStatus(error.message, true); }
+    finally { $("savedInnSave").disabled = false; }
+  });
+
+  $("savedInnName").addEventListener("keydown", event => {
+    if (event.key === "Enter") { event.preventDefault(); $("savedInnSave").click(); }
+    if (event.key === "Escape") $("savedInnEditor").hidden = true;
+  });
+
+  $("savedInnRemove").addEventListener("click", async () => {
+    const inn = $("savedInnSelect").value;
+    if (!inn) return;
+    $("savedInnRemove").disabled = true;
+    try {
+      const payload = await postJson("/api/saved-inns/remove", { inn });
+      saved = payload.items;
+      renderSavedInns();
+      savedStatus(`ИНН ${inn} удалён из сохранённых. Поле ввода не изменено.`);
+    } catch (error) { savedStatus(error.message, true); $("savedInnRemove").disabled = false; }
+  });
+
+  loadSavedInns();
+})();
+</script>
+<script>const STEPS=[{"at":"#excelChooseButton","wait":1300},{"at":".excel-stat","look":true,"wait":1500},{"at":"#excelNextBatchButton","wait":2000},{"at":"#excelChooseButton","wait":1500},{"at":"#startButton","wait":300},{"at":"#processedCount","look":true,"wait":2600},{"at":"#failedCount","look":true,"wait":1500},{"at":"#clientMessagePreview","look":true,"wait":1800},{"at":"#copyButton","look":true,"wait":800}];</script>
+<script>// Plays STEPS of a Demonstration by itself until the visitor takes over.
+// A step: at — a CSS selector, text — what the element contains, look — point without a click, type — the text to type in, wait — the pause after, ms.
+// The page around hears "ready" once the interface is up and "stopped" when the show is over or taken over.
+{
+const tell = m => parent.postMessage(m, "*");
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const find = s => [...document.querySelectorAll(s.at)].find(e => !s.text || e.textContent.includes(s.text));
+const until = async s => { for (let i = 0; i < 40; i++) { const e = find(s); if (e) return e; await sleep(50); } };
+let playing = false;
+
+// reveal scrolls e into view; scrollIntoView could also move the page around, away from what the visitor reads.
+const reveal = e => {
+	let moved = false;
+	for (let p = e.parentElement; p; p = p.parentElement) {
+		const root = p === document.scrollingElement;
+		if (p.scrollHeight <= p.clientHeight || !root && !/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+		const r = e.getBoundingClientRect(), top = root ? 0 : p.getBoundingClientRect().top;
+		if (r.top >= top && r.bottom <= top + p.clientHeight) continue;
+		p.scrollBy({top: r.top + r.height / 2 - top - p.clientHeight / 2, behavior: "smooth"});
+		moved = true;
+	}
+	return moved;
+};
+
+const stop = () => { // the last screen stays
+	if (!playing) return;
+	playing = false;
+	hand.remove();
+	HTMLElement.prototype.focus = focus;
+	tell("stopped");
+};
+const focus = HTMLElement.prototype.focus;
+
+const hand = document.createElement("div");
+hand.ariaHidden = "true";
+hand.style.cssText = "position:fixed;z-index:9999;left:0;top:0;pointer-events:none;transition:transform .8s cubic-bezier(.3,0,.2,1);transform:translate(60vw,60vh)";
+hand.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24"><path d="M4 2l15 11-6.6 1.1L9 20.5z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+
+const play = async () => {
+	playing = true;
+	HTMLElement.prototype.focus = () => {}; // a window opened by the show must not pull the focus out of the page around
+	document.documentElement.append(hand); // not in body: a Demonstration may replace it
+	for (const e of ["pointerdown", "keydown"]) addEventListener(e, ev => ev.isTrusted && stop(), true);
+	await sleep(900);
+	for (const s of STEPS) {
+		const e = playing && await until(s);
+		if (!playing) return;
+		if (!e) { console.error("show: nothing at", s.at, s.text || ""); break; }
+		if (reveal(e)) await sleep(600);
+		const r = e.getBoundingClientRect();
+		hand.style.transform = `translate(${r.left + Math.min(r.width / 2, 160)}px,${r.top + r.height / 2}px)`;
+		await sleep(900);
+		if (!playing) return;
+		if (!s.look) {
+			hand.firstChild.animate({scale: [1, .75, 1]}, 220);
+			e.click();
+		}
+		for (const c of s.type || "") {
+			if (!playing) return;
+			e.value += c;
+			e.dispatchEvent(new Event("input", {bubbles: true}));
+			await sleep(38);
+		}
+		await sleep(s.wait);
+	}
+	stop();
+};
+
+(async () => {
+	if (!await until(STEPS[0])) return; // the interface is broken: the page around keeps its Pictures
+	await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); // painted, so no blank screen flashes
+	tell("ready");
+	if (!matchMedia("(prefers-reduced-motion:reduce)").matches) play();
+})();
+}
+</script>
+</body>
+</html>

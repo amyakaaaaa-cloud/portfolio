@@ -4,9 +4,10 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	_ "embed"
+	"embed"
 	"errors"
 	"html/template"
+	"io/fs"
 	"log"
 	"net/http"
 	"net/url"
@@ -63,6 +64,27 @@ func assetRoutes(mux *http.ServeMux) {
 			http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(file))
 		})
 	}
+	mux.HandleFunc("GET /demos/{name}", func(w http.ResponseWriter, r *http.Request) {
+		// Even opened on its own, a Demonstration stays apart from the site and the admin.
+		w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-downloads; form-action 'none'; frame-ancestors 'self'")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		w.Header().Set("X-Robots-Tag", "noindex")
+		http.ServeFileFS(w, r, demos, "demos/"+r.PathValue("name"))
+	})
+}
+
+// demos holds the Demonstrations, <kind>-<slug>.html. Each is one file: show.js, which plays the scenario, is built into it.
+//
+//go:embed demos/*.html
+var demos embed.FS
+
+// demoOf returns the address of the Demonstration of a Case or Project, empty when it has none.
+func demoOf(kind, slug string) string {
+	name := "demos/" + kind + "-" + slug + ".html"
+	if _, err := fs.Stat(demos, name); err != nil {
+		return ""
+	}
+	return "/" + name
 }
 
 var sitePages = template.Must(template.New("").Funcs(siteFuncs).Parse(`
@@ -171,13 +193,19 @@ main>.duo{min-height:calc(100vh - var(--head));min-height:calc(100svh - var(--he
 .base{position:relative;height:2.3cqw;margin:0 -5cqw;border-radius:.3cqw .3cqw 2.4cqw 2.4cqw/.3cqw .3cqw 1.9cqw 1.9cqw;background:linear-gradient(90deg,#6d6f75,#e9eaed 3%,#c3c5ca 9%,#d6d7db 50%,#c3c5ca 91%,#e9eaed 97%,#6d6f75);box-shadow:inset 0 .15cqw 0 #fff,inset 0 -.9cqw 1cqw -.3cqw #5d5f66}
 .base::before{content:"";position:absolute;left:50%;top:0;translate:-50%;width:15cqw;height:.95cqw;border-radius:0 0 1cqw 1cqw;background:linear-gradient(90deg,#77797f,#a9abb0 12%,#b9bbc0 50%,#a9abb0 88%,#77797f)}
 .floor{height:2.4cqw;margin:0 -3cqw;background:radial-gradient(50% 100% at 50% 0,#000c,#0000);opacity:.75}
+.demo{display:block;position:absolute;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:hidden;opacity:0;background:#0b0b0b}
+.demo iframe{position:absolute;left:50%;top:50%;border:0;background:#fff}.demo .shut{display:none}
+.live .demo{position:relative;height:auto;aspect-ratio:1.6;border-radius:.7cqw .7cqw 0 0;opacity:1}.mac.live .shots img,.live .zoom{display:none}
+.live .demo:modal{position:fixed;height:100vh;height:100dvh;aspect-ratio:auto;border-radius:0}
+.demo:modal .shut{display:block;position:absolute;right:16px;bottom:16px;padding:10px 18px;border:1px solid #fff8;border-radius:999px;background:#0b0b0b;color:#fff;font:inherit;font-size:16px;cursor:pointer}
 .under{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 20px;min-height:32px;font-size:15px}.under div{display:flex;gap:10px}
-.under button{display:grid;align-items:center;width:44px;height:28px;padding:0;border:0;background:none;color:inherit;cursor:pointer}.under button::before{content:"";height:4px;background:currentColor;opacity:.35}.under [aria-pressed=true]::before{opacity:1}
+.under>button{font:inherit;padding:4px 0;border:0;background:none;color:inherit;text-decoration:underline;text-underline-offset:4px;cursor:pointer}.under div button{display:grid;align-items:center;width:44px;height:28px;padding:0;border:0;background:none;color:inherit;cursor:pointer}.under div button::before{content:"";height:4px;background:currentColor;opacity:.35}.under [aria-pressed=true]::before{opacity:1}
 .big{max-width:100vw;max-height:100vh;margin:auto;padding:0;border:0;background:none}.big::backdrop{background:#000d}.big button{display:block;padding:0;border:0;background:none;cursor:zoom-out}.big img{display:block;max-width:96vw;max-height:94vh}
 ` + boardCSS + `main>section.contacts{padding:14vh var(--pad);background:var(--accent);color:var(--bg);border:0}
 .contacts p{max-width:34em;margin:28px 0}.contacts .offers{border-color:currentColor;color:inherit}
 .contacts a:focus-visible{outline-color:var(--ink)}
 .contacts ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 1.2em;font-size:clamp(20px,2vw,30px)}.contacts li a{display:inline-block;padding:8px 0}
+@media (max-width:900px) and (pointer:coarse){.live .zoom{display:block}}
 @media (max-width:900px){:root{--head:44px}
 .duo{grid-template-columns:minmax(0,1fr)}.duo .mac{order:-1;position:static;width:90%}.big img{max-width:none;max-height:none;width:max(96vw,900px)}
 header{top:-44px;flex-wrap:wrap}.menu{order:1;flex:0 0 100%;min-width:0;overflow-x:auto;scrollbar-width:none}
@@ -239,7 +267,8 @@ const t=dark()?"light":"dark";d.dataset.theme=t;b.setAttribute("aria-pressed",t=
 <div><h2 class="q">{{.Labels.Design}}</h2><p class="a">{{.Text.design}}</p></div>{{end}}
 </div>
 {{template "facts" .}}</div>
-{{with .Text.images}}<div class="mac" data-picture="{{$.Labels.Picture}}" data-zoom="{{$.Labels.Zoom}}" data-close="{{$.Labels.Close}}"><div class="shots">{{markdown . $.Lang}}</div>
+{{with .Text.images}}<div class="mac" data-picture="{{$.Labels.Picture}}" data-zoom="{{$.Labels.Zoom}}" data-close="{{$.Labels.Close}}"
+{{- with $.Demo}} data-demo="{{.}}" data-live="{{$.Labels.Live}}" data-full="{{$.Labels.Full}}" data-replay="{{$.Labels.Replay}}" data-mark="{{$.Labels.Demo}}"{{end}}><div class="shots">{{markdown . $.Lang}}</div>
 <div class="hinge"></div><div class="base"></div><div class="floor"></div></div>{{end}}
 <script>{const talk=document.querySelector(".talk"),steps=[...talk.children],mac=document.querySelector(".mac"),imgs=mac?[...mac.querySelectorAll("img")]:[];
 const el=(tag,props,...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids);return e};
@@ -252,6 +281,26 @@ const copy=el("img"),close=el("button",{type:"button",ariaLabel:mac.dataset.clos
 big=el("dialog",{className:"big"},close);big.onclick=()=>big.close();
 zoom.onclick=()=>{copy.src=imgs[at].src;copy.alt=imgs[at].alt;big.showModal()};
 mac.querySelector(".shots").append(zoom);mac.append(el("div",{className:"under"},cap,...(imgs.length>1?[el("div",{},...dots)]:[])),big);show(0)}
+// The Demonstration loads after the page and takes the screen once it says it is ready; until then, and if it never does, the pictures stay.
+if(imgs.length&&mac.dataset.demo){const d=mac.dataset,small=matchMedia("(max-width:900px) and (pointer:coarse)");
+let frame;const close=el("button",{type:"button",className:"shut"},d.close),demo=el("dialog",{className:"demo",inert:true},close);
+const again=el("button",{type:"button",hidden:true},d.replay),full=el("button",{type:"button"},d.full),zoom=el("button",{type:"button",className:"zoom",ariaLabel:d.full});
+// The interface is always drawn 1360 by 850 and scaled; on a big full screen it takes the real size, on an upright phone it lies on its side.
+const fit=()=>{const w=demo.clientWidth,h=demo.clientHeight,real=demo.matches(":modal")&&!small.matches,turn=demo.matches(":modal")&&small.matches&&h>w;
+const fw=1360,fh=850,k=turn?Math.min(h/fw,w/fh):Math.min(w/fw,h/fh);
+frame.style.cssText=real?"inset:0;width:100%;height:100%":"width:"+fw+"px;height:"+fh+"px;transform:translate(-50%,-50%) rotate("+(turn?90:0)+"deg) scale("+k+")";
+frame.inert=small.matches}; // on a phone the buttons are too small to press: only the show
+const replay=()=>{if(document.activeElement===again)full.focus();again.hidden=true;
+const old=frame;frame=el("iframe",{title:d.live});frame.setAttribute("sandbox","allow-scripts allow-forms allow-downloads");frame.src=d.demo; // a new one: reloaded after the full screen, the old one stays blank in Chromium
+if(old)old.remove();demo.prepend(frame);fit()};
+const open=()=>{if(small.matches&&!again.hidden)replay();demo.showModal()};
+again.onclick=replay;full.onclick=zoom.onclick=open;close.onclick=()=>demo.close();demo.onclick=()=>{if(small.matches)demo.close()};
+addEventListener("message",e=>{if(e.source!==frame.contentWindow)return;
+if(e.data==="stopped")again.hidden=false;
+if(e.data==="ready"&&!mac.classList.contains("live")){if(big.open)big.close();picked=true;demo.inert=false;mac.classList.add("live");
+mac.querySelector(".under").replaceChildren(el("span",{className:"mark"},d.mark),again,full);mac.querySelectorAll(".zoom").forEach(z=>z.remove());mac.querySelector(".shots").append(zoom);fit()}});
+const start=()=>{replay();mac.querySelector(".shots").append(demo);new ResizeObserver(fit).observe(demo);small.onchange=fit};
+document.readyState==="complete"?start():addEventListener("load",start)}
 if(!matchMedia("(prefers-reduced-motion:reduce)").matches){
 talk.style.minHeight=talk.offsetHeight+"px"; // nothing jumps while the answers arrive
 const ask=el("div",{className:"ask"});let left=steps.slice(1),next=1,timer;
@@ -404,6 +453,7 @@ type labels struct {
 	Experience, SkillList                                                        string // headings of the Résumé PDF
 	Demo, Concept                                                                string // captions of pictures
 	Picture, Zoom, Close                                                         string // buttons of the laptop with pictures
+	Live, Full, Replay                                                           string // the Demonstration in the laptop and its buttons
 	DayFormat                                                                    string // a time layout
 	Owner                                                                        string // the owner's name, which ends page titles
 	HomeTitle                                                                    string // the Home title after the name
@@ -420,6 +470,7 @@ var siteLabels = map[string]labels{
 		Role: "Роль", Years: "Годы", Stack: "Стек", Status: "Статус",
 		Task: "Какая была задача?", Actions: "Что ты сделал?", Result: "Какой результат?", Why: "Зачем ты это сделал?", Features: "Что он умеет?", Design: "Как он устроен?",
 		Picture: "Скриншот", Zoom: "Открыть скриншот крупно", Close: "Закрыть",
+		Live: "Демонстрация", Full: "На весь экран", Replay: "Показать сначала",
 		Skills: "Навыки: нажмите, чтобы увидеть, где применял", UsedIn: "Применял здесь",
 		Blog: "Заметки", LastNotes: "Последние заметки", AllNotes: "Все заметки", NoNotes: "Заметок пока нет.",
 		Topics: "Темы", Contents: "Содержание", Calendar: "Календарь", Earlier: "Предыдущий месяц с заметками", Later: "Следующий месяц с заметками",
@@ -433,6 +484,7 @@ var siteLabels = map[string]labels{
 		Role: "Role", Years: "Years", Stack: "Stack", Status: "Status",
 		Task: "What was the task?", Actions: "What did you do?", Result: "What was the result?", Why: "Why did you build it?", Features: "What can it do?", Design: "How does it work?",
 		Picture: "Screenshot", Zoom: "Enlarge the screenshot", Close: "Close",
+		Live: "Live demo", Full: "Full screen", Replay: "Play again",
 		Skills: "Skills: press one to see where I used it", UsedIn: "Used in",
 		Blog: "Notes", LastNotes: "Latest notes", AllNotes: "All notes", NoNotes: "No notes yet.",
 		Topics: "Topics", Contents: "Contents", Calendar: "Calendar", Earlier: "Previous month with notes", Later: "Next month with notes",
@@ -446,6 +498,7 @@ var siteLabels = map[string]labels{
 		Role: "Rol", Years: "Yillar", Stack: "Stek", Status: "Holat",
 		Task: "Vazifa nima edi?", Actions: "Nima qilding?", Result: "Natija qanday böldi?", Why: "Nega buni qilding?", Features: "U nimalarni qila oladi?", Design: "U qanday işlaydi?",
 		Picture: "Skrinşot", Zoom: "Skrinşotni kattalaştiriş", Close: "Yopiş",
+		Live: "Namoyiş", Full: "Töliq ekran", Replay: "Boşidan körsatiş",
 		Skills: "Könikmalar: qayerda qöllaganimni köriş uçun bosing", UsedIn: "Qöllangan joylar",
 		Blog: "Qaydlar", LastNotes: "Söngi qaydlar", AllNotes: "Barça qaydlar", NoNotes: "Hozirça qaydlar yöq.",
 		Topics: "Mavzular", Contents: "Mundarija", Calendar: "Taqvim", Earlier: "Qaydlar bor oldingi oy", Later: "Qaydlar bor keyingi oy",
@@ -501,6 +554,7 @@ type recordPage struct {
 	Related           []note
 	Telegram          string
 	OG                string // the address of the OG picture, empty in a preview
+	Demo              string // the address of the Demonstration, empty without one; the pictures stand in for it
 	NoIndex           bool
 }
 
@@ -623,6 +677,7 @@ func buildPage(ctx context.Context, c content, lang, entry, slug string, preview
 		path := pagePath(l, kind, slug)
 		p.Switch = append(p.Switch, langLink{Lang: l, Href: "/lang/" + l + "?next=" + path, Path: path, Missing: f == nil})
 	}
+	p.Demo = demoOf(kind, slug)
 	if kind == "note" {
 		var err error
 		if p.Note, err = c.note(ctx, id); err != nil {

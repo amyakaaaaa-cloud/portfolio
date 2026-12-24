@@ -118,6 +118,33 @@ func TestWorkPageHasLaptopOnlyWithPictures(t *testing.T) {
 	}
 }
 
+func TestWorkPageHasDemonstration(t *testing.T) {
+	base, _ := ownerApp(t)
+	session, csrf := editor(t, base)
+	for slug, address := range map[string]string{"y-desk": "/demos/project-y-desk.html", "other": ""} {
+		entry := addWork(t, base, session, csrf, "project", slug)
+		writeWork(t, base, session, csrf, entry, "en", slug, "![Tasks](https://img.example/a.png)")
+		publishWork(t, base, session, csrf, entry, "en")
+		_, body := page(t, base+"/en/projects/"+slug)
+		if got := strings.Contains(body, `data-demo="`+address+`"`); got != (address != "") {
+			t.Errorf("/%s has the Demonstration %q: %v", slug, address, got)
+		}
+		if !strings.Contains(body, `alt="Tasks"`) {
+			t.Errorf("/%s lacks the picture that stands in for the Demonstration", slug)
+		}
+	}
+	for _, name := range []string{"project-y-desk", "case-operator-tools", "case-service-intelligence", "project-tonyos", "project-daraja", "case-el-yor"} {
+		res, _ := send(t, "GET", base+"/demos/"+name+".html", nil, nil)
+		// Without the sandbox its scripts would run as the site itself, next to the admin session.
+		if csp := res.Header.Get("Content-Security-Policy"); res.StatusCode != http.StatusOK || !strings.HasPrefix(csp, "sandbox ") || strings.Contains(csp, "allow-same-origin") {
+			t.Errorf("%s = %d with CSP %q, want 200 in a sandbox", name, res.StatusCode, csp)
+		}
+	}
+	if code := status(t, base+"/demos/none.html"); code != http.StatusNotFound {
+		t.Errorf("an unknown Demonstration = %d, want 404", code)
+	}
+}
+
 func TestSwitcherLeadsToSamePageInAnotherLanguage(t *testing.T) {
 	base, _ := ownerApp(t)
 	session, csrf := editor(t, base)

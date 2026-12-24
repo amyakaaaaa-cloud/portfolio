@@ -6,6 +6,7 @@ RUN go mod download
 COPY *.go portrait.webp ./
 COPY migrations ./migrations
 COPY fonts ./fonts
+COPY demos ./demos
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /site . && mkdir /images
 
 FROM gcr.io/distroless/static-debian13:nonroot
