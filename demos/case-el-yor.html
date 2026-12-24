@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>El.Yor</title>
+<style>
+        body { font-family: system-ui, sans-serif; margin: 0; color: #111827; }
+        header { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; padding: .75rem 1rem; background: #1f2937; color: #fff; }
+        header a { color: #c7dcff; }
+        main { padding: 1rem; max-width: 1100px; }
+        table { border-collapse: collapse; width: 100%; }
+        td, th { border: 1px solid #d1d5db; padding: .35rem .5rem; vertical-align: top; text-align: left; }
+        input, textarea, select { font: inherit; width: 100%; box-sizing: border-box; }
+        input[type=checkbox] { width: auto; }
+        textarea { min-height: 5rem; }
+        button { font: inherit; padding: .4rem .9rem; margin: .3rem .3rem .3rem 0; cursor: pointer; }
+        .danger { background: #b91c1c; color: #fff; border: 0; }
+        .card { border: 1px solid #d1d5db; border-radius: 6px; padding: .75rem; margin: .5rem 0; }
+        .msg { color: #1d4ed8; }
+        label { display: block; margin: .5rem 0; }
+        pre { white-space: pre-wrap; margin: 0; font-size: .85em; }
+    </style>
+</head>
+<body>
+<script>addEventListener("DOMContentLoaded",() => {
+  const me = 'Камила', e = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+  const PAGES = [['home', 'Главная'], ['scenarios', 'Сценарии'], ['rules', 'Правила'], ['outage', 'Массовый сбой'], ['knowledge', 'База знаний'], ['journal', 'Журнал правок']];
+  const scenario = (Id, Name, Topic, Outcome, Signs, Actions, HandoffCondition = 'Клиент просит человека') =>
+    ({Id, Name, Topic, ProblemType: 'Консультация', Signs, Questions: '', Actions, Outcome, HandoffCondition, Extra: '', Enabled: true});
+  const db = {
+    kill: false, live: false,
+    scenarios: [
+      scenario(1, 'Забыл пароль', 'Вход', 'Сам по инструкции', 'не могу войти; забыл пароль', 'Статья «Восстановление пароля»'),
+      scenario(2, 'Код подтверждения не приходит', 'Вход', 'Сам по базе знаний', 'не приходит SMS', 'Статья «Код подтверждения»'),
+      scenario(3, 'Как оплатить тариф', 'Тариф и оплата', 'Сам по инструкции', 'как оплатить; продлить тариф', 'Статья «Оплата тарифа»'),
+      scenario(4, 'Оплата прошла, тариф не активен', 'Тариф и оплата', 'Передача бухгалтерии', 'оплатил, но не работает', '', 'Всегда'),
+      scenario(5, 'Документ завис в статусе', 'Документы', 'Проверить статус, затем ответ', 'статус не меняется', 'Проверка статуса', 'Статус не изменился после проверки'),
+      scenario(6, 'Ошибка без описания', 'Прочее', 'Уточнить, затем база знаний', 'не работает; ошибка', ''),
+      scenario(7, 'Просьба позвать человека', 'Прочее', 'Передача сразу', 'позовите оператора', '', 'Всегда'),
+      scenario(8, 'Жалоба', 'Прочее', 'Передача и уведомление руководителя', 'недоволен; жалоба', '', 'Всегда'),
+    ],
+    rules: {attempt_limit: ['Лимит попыток решения', '2'], silence_minutes: ['Минут молчания клиента до закрытия', '90'], work_start: ['Начало рабочего времени (ЧЧ:ММ)', '10:00'],
+      work_end: ['Конец рабочего времени (ЧЧ:ММ)', '19:00'], time_zone: ['Часовой пояс', 'Asia/Tashkent'], live_mode: ['Боевой режим: писать не только в тестовые заявки', false]},
+    limits: {outage_threshold: ['Сколько заявок от разных клиентов', '5'], outage_window: ['За сколько минут', '15'], outage_similarity: ['Схожесть симптома (0–1)', '0.8']},
+    outages: [{Id: 3, At: '24.12.2026 11:20', Status: 'подозрение', Symptom: 'Не открывается раздел «Документы»', Announcement: ''}],
+    candidates: [
+      {Id: 21, Tickets: [1042, 1057, 1063, 1071], Gap: true, Topic: 'Документы', ProblemType: 'Консультация', Question: 'Как выгрузить список документов за месяц?',
+        Solution: '1. Откройте раздел «Документы».\n2. Выберите период.\n3. Нажмите «Выгрузить в Excel».'},
+      {Id: 22, Tickets: [1049, 1066], Gap: false, Topic: 'Вход', ProblemType: 'Консультация', Question: 'Можно ли войти с двух компьютеров?', Solution: 'Да. Войдите под своим логином на каждом компьютере.'},
+    ],
+    articles: [{Id: 11, Title: 'Восстановление пароля', Topic: 'Вход', Body: 'Нажмите «Забыли пароль» на странице входа.'},
+      {Id: 12, Title: 'Код подтверждения', Topic: 'Вход', Body: 'Проверьте номер и запросите код ещё раз через минуту.'},
+      {Id: 13, Title: 'Оплата тарифа', Topic: 'Тариф и оплата', Body: 'Раздел «Тариф» → «Оплатить».'}],
+    journal: [{Id: 1, At: '23.12.2026 16:05', By: 'Камила', Entity: 'Setting', EntityId: 'attempt_limit', Before: '3', After: '2'}],
+  };
+  let page = 'scenarios', message = '', edit = null, filter = '';
+  const now = () => { const d = new Date(), t = n => String(n).padStart(2, '0'); return `${t(d.getDate())}.${t(d.getMonth() + 1)}.${d.getFullYear()} ${t(d.getHours())}:${t(d.getMinutes())}`; };
+  const log = (Entity, EntityId, Before, After) => db.journal.unshift({Id: db.journal.length + 1, At: now(), By: me, Entity, EntityId: String(EntityId), Before, After});
+  const field = (name, label, value, rows) => `<label>${label} ${rows ? `<textarea name="${name}" rows="${rows}">${e(value)}</textarea>` : `<input name="${name}" value="${e(value)}">`}</label>`;
+  const button = (act, text, id = '', cls = '') => `<button type="button" data-act="${act}" data-id="${e(id)}" class="${cls}">${text}</button>`;
+  const history = id => `<a href="#" data-act="history" data-id="${id}">История</a>`;
+  const settings = (name, set) => `<div data-form><table>${Object.entries(set).map(([k, [label, v]]) => `<tr><td style="width:40%">${label}</td><td>${
+    typeof v === 'boolean' ? `<input type="checkbox" name="${k}"${v ? ' checked' : ''}>` : `<input name="${k}" value="${e(v)}">`}</td></tr>`).join('')}</table>${button('settings', 'Сохранить', name)}</div>`;
+  const msg = () => `<p class="msg" role="status">${e(message)}</p>`;
+  const views = {
+    home: () => `<h1>El.Yor</h1><p>Вы вошли как <b>${me}</b> (Руководитель).</p><div class="card"><h2>Аварийный выключатель</h2>
+      <p>El.Yor сейчас: <b>${db.kill ? 'выключен — ничего не пишет в заявки' : 'работает'}</b>. Боевой режим: <b>${db.rules.live_mode[1] ? 'включён' : 'выключен — только тестовые заявки'}</b>.</p>
+      ${db.kill ? button('kill', 'Включить El.Yor') : button('kill', '⛔ Выключить El.Yor', '', 'danger')}${msg()}</div>`,
+    scenarios: () => `<h1>Каталог сценариев</h1><p>Правка действует со следующей заявки; заявки в работе доводятся по своей версии каталога.</p>
+      ${edit ? `<div class="card" data-form><h2>${e(edit.Name) || 'Новый сценарий'}</h2>${field('Name', 'Название', edit.Name)}${field('Topic', 'Тема заявки', edit.Topic)}${field('ProblemType', 'Тип проблемы', edit.ProblemType)}
+        ${field('Signs', 'Признаки и примеры фраз', edit.Signs, 3)}${field('Questions', 'Вопросы клиенту — по одному в строке', edit.Questions, 3)}${field('Actions', 'Действия: статья базы знаний и/или патч', edit.Actions)}
+        ${field('Outcome', 'Итог: сам / передача / передача + черновик', edit.Outcome)}${field('HandoffCondition', 'Когда передавать', edit.HandoffCondition)}
+        <label><input type="checkbox" name="Enabled"${edit.Enabled ? ' checked' : ''}> Включён для реальных заявок</label>${button('save-scenario', 'Сохранить')}${button('cancel', 'Отмена')}</div>` : ''}
+      ${msg()}${edit ? '' : button('new-scenario', 'Новый сценарий')}
+      <table><tr><th>Сценарий</th><th>Тема</th><th>Итог</th><th>Вкл.</th><th></th></tr>${db.scenarios.map(s => `<tr><td>${e(s.Name)}</td><td>${e(s.Topic)}</td><td>${e(s.Outcome)}</td><td>${s.Enabled ? 'да' : 'нет'}</td>
+        <td>${button('edit-scenario', 'Изменить', s.Id)} ${history(s.Id)}</td></tr>`).join('')}</table>`,
+    rules: () => `<h1>Правила</h1>${settings('rules', db.rules)}${msg()}`,
+    outage: () => `<h1>Массовый сбой</h1><h2>Порог подозрения</h2>${settings('limits', db.limits)}<h2>Сбои</h2>${db.outages.map(o => `<div class="card" data-form><b>№${o.Id}</b> — ${o.At} — <b>${o.Status}</b><p>Симптом: ${e(o.Symptom)}</p>
+      ${o.Status !== 'отбит' ? `${field('Announcement', 'Текст объявления клиентам (пусто — стандартный)', o.Announcement, 3)}${button('confirm-outage', o.Status === 'подтверждён' ? 'Обновить объявление' : '✅ Подтвердить сбой', o.Id)}${button('clear-outage', '❌ Отбой', o.Id)}` : ''}</div>`).join('')}${msg()}`,
+    knowledge: () => `<h1>База знаний</h1>${msg()}<h2>Кандидаты (${db.candidates.length})</h2><p>Неразобранного кандидата El.Yor не использует. Частые вопросы — сверху.</p>
+      ${db.candidates.map(c => `<div class="card" data-form><b>Встречался в заявках: ${c.Tickets.length}</b> (${c.Tickets.join(', ')})${c.Gap ? ' <b> · пробел базы знаний</b>' : ''} · ${c.Topic} / ${c.ProblemType}
+        ${field('Question', 'Вопрос', c.Question, 2)}${field('Solution', 'Решение', c.Solution, 5)}
+        <label>Дописать в статью (пусто — новая статья) <select name="ArticleId"><option value="">—</option>${db.articles.map(a => `<option value="${a.Id}">${e(a.Title)}</option>`).join('')}</select></label>
+        ${button('approve', 'Одобрить', c.Id)}${field('Reason', 'Причина отклонения', '')}${button('reject', 'Отклонить', c.Id)}</div>`).join('')}
+      <h2>Статьи базы знаний</h2>${edit ? `<div class="card" data-form>${field('Title', 'Заголовок', edit.Title)}${field('Topic', 'Тема', edit.Topic)}${field('Body', 'Текст', edit.Body, 8)}${button('save-article', 'Сохранить')}${button('cancel', 'Отмена')}</div>` : button('new-article', 'Новая статья')}
+      <table id="articles">${db.articles.map(a => `<tr><td>${e(a.Title)}</td><td>${e(a.Topic)}</td><td>${button('edit-article', 'Изменить', a.Id)} ${history(a.Id)}</td></tr>`).join('')}</table>`,
+    journal: () => `<h1>Журнал правок</h1><p>Записи не меняются и не удаляются. «Вернуть» возвращает запись к версии «было» этой правки; откат сам пишется в журнал.</p>
+      <label style="max-width:360px">Запись (ключ настройки, id сценария, логин) <input name="filter" value="${e(filter)}"></label>${msg()}
+      <table><tr><th>Когда</th><th>Кто</th><th>Что</th><th>Было</th><th>Стало</th><th></th></tr>${db.journal.filter(j => !filter || j.EntityId === filter).map(j => `<tr><td>${j.At}</td><td>${j.By}</td><td>${j.Entity} ${e(j.EntityId)}</td>
+        <td><pre>${e(j.Before ?? '—')}</pre></td><td><pre>${e(j.After)}</pre></td><td>${j.Before !== null && ['Setting', 'Scenario', 'KnowledgeArticle'].includes(j.Entity) ? button('rollback', 'Вернуть «было»', j.Id) : ''}</td></tr>`).join('')}</table>`,
+  };
+  const draw = () => {
+    document.body.innerHTML = `<header><b>El.Yor</b>${PAGES.map(([id, title]) => `<a href="#" data-page="${id}"${id === page ? ' aria-current="page"' : ''}>${title}</a>`).join('')}<span>${me}</span></header><main>${views[page]()}</main>`;
+  };
+  const go = (next, id = '') => { page = next; message = ''; edit = null; filter = id; draw(); scrollTo(0, 0); };
+  const article = a => JSON.stringify({Title: a.Title, Body: a.Body, Topic: a.Topic});
+  const saveArticle = a => {
+    const old = db.articles.find(x => x.Id === a.Id), before = old ? article(old) : null;
+    if (old) Object.assign(old, a); else db.articles.push(a = {...a, Id: Math.max(...db.articles.map(x => x.Id)) + 1});
+    db.articles.sort((x, y) => x.Title.localeCompare(y.Title, 'ru'));
+    log('KnowledgeArticle', a.Id, before, article(a));
+    return a;
+  };
+  const saveScenario = s => {
+    const old = db.scenarios.find(x => x.Id === s.Id), before = old ? JSON.stringify(old) : null;
+    if (old) Object.assign(old, s); else db.scenarios.push(s = {...s, Id: db.scenarios.length + 1});
+    log('Scenario', s.Id, before, JSON.stringify(s));
+  };
+  const set = (key, value) => {
+    const item = db.rules[key] || db.limits[key], before = String(item[1]);
+    if (before === String(value)) return;
+    item[1] = value; log('Setting', key, before, String(value));
+  };
+  const acts = {
+    kill() { db.kill = !db.kill; log('Setting', 'kill_switch', String(!db.kill), String(db.kill)); message = db.kill ? 'El.Yor выключен' : 'El.Yor включён'; },
+    'new-scenario'() { edit = scenario(0, '', '', '', '', ''); message = ''; },
+    'edit-scenario'(id) { edit = {...db.scenarios.find(s => s.Id === id)}; message = ''; scrollTo(0, 0); },
+    'save-scenario'(id, f) {
+      Object.assign(edit, f);
+      if (!edit.Name.trim()) return message = 'Нужно название сценария';
+      saveScenario(edit); edit = null; message = 'Сохранено. Действует со следующей заявки.';
+    },
+    'new-article'() { edit = {Id: 0, Title: '', Topic: '', Body: ''}; },
+    'edit-article'(id) { edit = {...db.articles.find(a => a.Id === id)}; },
+    'save-article'(id, f) {
+      Object.assign(edit, f);
+      if (!edit.Title.trim() || !edit.Body.trim()) return message = 'Нужны заголовок и текст';
+      saveArticle(edit); edit = null; message = 'Статья сохранена и уже используется';
+    },
+    cancel() { edit = null; },
+    approve(id, f) {
+      if (!f.Question.trim() || !f.Solution.trim()) return message = 'Нужны вопрос и решение';
+      const c = db.candidates.find(x => x.Id === id), old = db.articles.find(a => a.Id === Number(f.ArticleId));
+      const a = saveArticle(old ? {...old, Body: `${old.Body}\n\n## ${f.Question}\n${f.Solution}`} : {Id: 0, Title: f.Question, Body: f.Solution, Topic: c.Topic});
+      db.candidates = db.candidates.filter(x => x !== c);
+      log('KbCandidate', id, 'New', `Approved → статья ${a.Id}`); message = `Одобрено: статья «${a.Title}»`;
+    },
+    reject(id, f) {
+      if (!f.Reason.trim()) return message = 'Укажите причину отклонения';
+      db.candidates = db.candidates.filter(x => x.Id !== id);
+      log('KbCandidate', id, 'New', 'Rejected: ' + f.Reason); message = 'Отклонено';
+    },
+    settings(id, f) { for (const [k, v] of Object.entries(f)) set(k, v); message = 'Сохранено. Действует со следующей заявки.'; },
+    'confirm-outage'(id, f) { Object.assign(db.outages.find(o => o.Id === id), f, {Status: 'подтверждён'}); message = 'Сбой подтверждён'; },
+    'clear-outage'(id) { db.outages.find(o => o.Id === id).Status = 'отбит'; message = 'Отбой принят'; },
+    history(id) { go('journal', String(id)); },
+    rollback(id) {
+      const j = db.journal.find(x => x.Id === id);
+      if (j.Entity === 'Setting') {
+        if (j.EntityId === 'kill_switch') { log('Setting', 'kill_switch', String(db.kill), j.Before); db.kill = j.Before === 'true'; }
+        else set(j.EntityId, j.EntityId === 'live_mode' ? j.Before === 'true' : j.Before);
+      } else if (j.Entity === 'Scenario') saveScenario(JSON.parse(j.Before));
+      else saveArticle({...JSON.parse(j.Before), Id: Number(j.EntityId)});
+      message = 'Откат выполнен';
+    },
+  };
+  document.addEventListener('click', event => {
+    const link = event.target.closest('[data-page]'), act = event.target.closest('[data-act]');
+    if (link || act) event.preventDefault();
+    if (link) go(link.dataset.page);
+    if (!act) return;
+    const form = {};
+    for (const i of act.closest('[data-form]')?.querySelectorAll('[name]') || []) form[i.name] = i.type === 'checkbox' ? i.checked : i.value;
+    acts[act.dataset.act](Number(act.dataset.id) || act.dataset.id, form);
+    draw();
+  });
+  document.addEventListener('change', event => { if (event.target.name === 'filter') { filter = event.target.value.trim(); draw(); } });
+  draw();
+});</script>
+<script>const STEPS=[{"at":"tr","text":"Просьба позвать человека","look":true,"wait":1800},{"at":"[data-page=knowledge]","wait":1800},{"at":"[name=Solution]","look":true,"wait":1500},{"at":"[data-act=approve]","wait":2000},{"at":"#articles tr","text":"Как выгрузить","look":true,"wait":1600},{"at":"[data-page=journal]","wait":2600},{"at":"[data-page=home]","wait":1500},{"at":"[data-act=kill]","wait":1500}];</script>
+<script>// Plays STEPS of a Demonstration by itself until the visitor takes over.
+// A step: at — a CSS selector, text — what the element contains, look — point without a click, type — the text to type in, wait — the pause after, ms.
+// The page around hears "ready" once the interface is up and "stopped" when the show is over or taken over.
+{
+const tell = m => parent.postMessage(m, "*");
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const find = s => [...document.querySelectorAll(s.at)].find(e => !s.text || e.textContent.includes(s.text));
+const until = async s => { for (let i = 0; i < 40; i++) { const e = find(s); if (e) return e; await sleep(50); } };
+let playing = false;
+
+// reveal scrolls e into view; scrollIntoView could also move the page around, away from what the visitor reads.
+const reveal = e => {
+	let moved = false;
+	for (let p = e.parentElement; p; p = p.parentElement) {
+		const root = p === document.scrollingElement;
+		if (p.scrollHeight <= p.clientHeight || !root && !/auto|scroll/.test(getComputedStyle(p).overflowY)) continue;
+		const r = e.getBoundingClientRect(), top = root ? 0 : p.getBoundingClientRect().top;
+		if (r.top >= top && r.bottom <= top + p.clientHeight) continue;
+		p.scrollBy({top: r.top + r.height / 2 - top - p.clientHeight / 2, behavior: "smooth"});
+		moved = true;
+	}
+	return moved;
+};
+
+const stop = () => { // the last screen stays
+	if (!playing) return;
+	playing = false;
+	hand.remove();
+	HTMLElement.prototype.focus = focus;
+	tell("stopped");
+};
+const focus = HTMLElement.prototype.focus;
+
+const hand = document.createElement("div");
+hand.ariaHidden = "true";
+hand.style.cssText = "position:fixed;z-index:9999;left:0;top:0;pointer-events:none;transition:transform .8s cubic-bezier(.3,0,.2,1);transform:translate(60vw,60vh)";
+hand.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24"><path d="M4 2l15 11-6.6 1.1L9 20.5z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+
+const play = async () => {
+	playing = true;
+	HTMLElement.prototype.focus = () => {}; // a window opened by the show must not pull the focus out of the page around
+	document.documentElement.append(hand); // not in body: a Demonstration may replace it
+	for (const e of ["pointerdown", "keydown"]) addEventListener(e, ev => ev.isTrusted && stop(), true);
+	await sleep(900);
+	for (const s of STEPS) {
+		const e = playing && await until(s);
+		if (!playing) return;
+		if (!e) { console.error("show: nothing at", s.at, s.text || ""); break; }
+		if (reveal(e)) await sleep(600);
+		const r = e.getBoundingClientRect();
+		hand.style.transform = `translate(${r.left + Math.min(r.width / 2, 160)}px,${r.top + r.height / 2}px)`;
+		await sleep(900);
+		if (!playing) return;
+		if (!s.look) {
+			hand.firstChild.animate({scale: [1, .75, 1]}, 220);
+			e.click();
+		}
+		for (const c of s.type || "") {
+			if (!playing) return;
+			e.value += c;
+			e.dispatchEvent(new Event("input", {bubbles: true}));
+			await sleep(38);
+		}
+		await sleep(s.wait);
+	}
+	stop();
+};
+
+(async () => {
+	if (!await until(STEPS[0])) return; // the interface is broken: the page around keeps its Pictures
+	await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); // painted, so no blank screen flashes
+	tell("ready");
+	if (!matchMedia("(prefers-reduced-motion:reduce)").matches) play();
+})();
+}
+</script>
+</body>
+</html>
