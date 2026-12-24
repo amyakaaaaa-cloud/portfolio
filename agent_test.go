@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 )
@@ -204,5 +205,89 @@ func TestAgentCommandTranslatesWithDeepSeek(t *testing.T) {
 	}
 	if strings.Contains(homeHTML(t, base, "uz"), "Yangi sarlavha") {
 		t.Fatal("the translation reached the site before review")
+	}
+}
+
+// tonyApp starts the app connected to a fake DeepSeek and returns what the last request asked of it.
+func tonyApp(t *testing.T, answer func() (int, string)) (base string, asked *string) {
+	t.Helper()
+	asked = new(string)
+	deepseek := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		*asked = string(b)
+		code, text := answer()
+		w.WriteHeader(code)
+		json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]string{"content": text}}}})
+	}))
+	t.Cleanup(deepseek.Close)
+	t.Setenv("DEEPSEEK_BASE_URL", deepseek.URL)
+	t.Setenv("DEEPSEEK_API_KEY", "ds-test")
+	base, _ = ownerApp(t)
+	return base, asked
+}
+
+func askForm(csrf, ask string, h hero) url.Values {
+	form := url.Values{"csrf": {csrf}, "ask": {ask}}
+	for name, v := range heroFields(h) {
+		form.Set(name, v)
+	}
+	return form
+}
+
+func TestEditorAsksTony(t *testing.T) {
+	code, answer := http.StatusOK, `{"name":"Amir","title":"Tony title","subtitle":"Tony subtitle","og":"","seo_title":"","seo_description":""}`
+	base, asked := tonyApp(t, func() (int, string) { return code, answer })
+	session, csrf := publishedHero(t, base)
+	typed := hero{name: "Amir", title: "Typed by the owner", subtitle: "Not saved yet"}
+
+	// An empty instruction translates from RU; the owner's unsaved text stays in the history.
+	res, _ := send(t, "POST", base+"/admin/ask/hero/en", session, askForm(csrf, "", typed))
+	if res.StatusCode != http.StatusSeeOther {
+		t.Fatalf("ask = %d, want 303", res.StatusCode)
+	}
+	if !strings.Contains(*asked, heroes["ru"].title) || !strings.Contains(*asked, "Переведи") {
+		t.Errorf("DeepSeek was not asked to translate the RU text: %s", *asked)
+	}
+	_, page := send(t, "GET", base+"/admin/hero/en", session, nil)
+	if !strings.Contains(page, `value="Tony title"`) || !strings.Contains(page, "<p>Typed by the owner</p>") {
+		t.Fatalf("want Tony's draft in the fields and the owner's text in the history:\n%s", page)
+	}
+	if strings.Contains(homeHTML(t, base, "en"), "Tony title") {
+		t.Fatal("Tony's draft reached the site before publishing")
+	}
+
+	// A failure or an answer without some field keeps the text and the instruction.
+	for _, bad := range []struct {
+		code   int
+		answer string
+	}{{http.StatusPaymentRequired, ""}, {http.StatusOK, `{"title":"Half"}`}} {
+		code, answer = bad.code, bad.answer
+		res, page = send(t, "POST", base+"/admin/ask/hero/en", session, askForm(csrf, "Make it shorter", typed))
+		if res.StatusCode != http.StatusBadGateway || !strings.Contains(page, `value="Typed by the owner"`) || !strings.Contains(page, "Make it shorter</textarea>") {
+			t.Errorf("failed ask = %d, want 502 with the text and the instruction kept:\n%s", res.StatusCode, page)
+		}
+	}
+
+	*asked = ""
+	if res, _ := send(t, "POST", base+"/admin/ask/hero/ru", session, askForm(csrf, " ", heroes["ru"])); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("RU without an instruction = %d, want 422", res.StatusCode)
+	}
+	if res, _ := send(t, "POST", base+"/admin/ask/contacts/en", session, url.Values{"csrf": {csrf}}); res.StatusCode != http.StatusUnprocessableEntity {
+		t.Errorf("translation without RU = %d, want 422", res.StatusCode)
+	}
+	if res, _ := send(t, "POST", base+"/admin/ask/hero/en", session, askForm("wrong", "x", typed)); res.StatusCode != http.StatusForbidden {
+		t.Errorf("ask without the CSRF token = %d, want 403", res.StatusCode)
+	}
+	if *asked != "" {
+		t.Error("a refused request still reached DeepSeek")
+	}
+}
+
+func TestEditorWithoutDeepSeekKey(t *testing.T) {
+	t.Setenv("DEEPSEEK_API_KEY", "")
+	base, _ := ownerApp(t)
+	session, _ := editor(t, base)
+	if _, page := send(t, "GET", base+"/admin/hero/ru", session, nil); strings.Contains(page, "Попросить Tony") || !strings.Contains(page, "Tony не подключён") {
+		t.Error("the editor offers Tony without a DeepSeek key")
 	}
 }

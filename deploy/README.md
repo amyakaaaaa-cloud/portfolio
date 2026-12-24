@@ -49,6 +49,14 @@ powershell -ExecutionPolicy Bypass -File deploy/prod.ps1 deploy
 
 Блок портфолио в `Caddyfile` TonyOS — копия `deploy/Caddyfile`: меняете один, меняйте и другой. Если в TonyOS изменился только `Caddyfile`, после его выкатки нужен ещё `docker compose -f compose.production.yaml restart tony-proxy` в `/opt/family`, иначе Caddy работает со старым.
 
+## Ключ DeepSeek для Tony
+
+Один раз на сервере, после выкатки с кнопкой «Попросить Tony». Ключ вводится без показа на экране, сайт недоступен несколько секунд. Та же команда меняет ключ:
+
+```bash
+cd /opt/portfolio && read -rsp 'DeepSeek API key: ' K && sed -i '/^DEEPSEEK_API_KEY=/d' .env && printf 'DEEPSEEK_API_KEY=%s\n' "$K" >>.env; unset K; docker compose up -d site
+```
+
 ## Статистика (Umami)
 
 Umami работает на `https://stats.amiryusupov.uz` со своей ролью и базой `umami`. Выкатка сама создаёт их, меняет стандартный пароль и добавляет сайт. Логин — `admin`, первый пароль лежит на сервере:

@@ -190,7 +190,51 @@ func (cfg agentConfig) call(ctx context.Context, method, url, bearer string, bod
 const agentPrompt = `Ты пишешь тексты для личного сайта-портфолио руководителя IT-проектов и команд поддержки.
 Ответь одним JSON-объектом ровно с полями %s, значения — строки. Без пояснений.
 Пиши коротко, по делу, без канцелярита. Имена людей, компаний и продуктов не переводи.
+Не выдумывай факты, цифры и ссылки: чего нет в данных, то оставь пустой строкой.
+Ссылки, почту, телефон и коды картинок переноси без изменений, Markdown сохраняй.
 Узбекский — только латиница, звук ъ (тутуқ) пиши знаком ʼ (U+02BC): maʼlumot, taʼlim.`
+
+// translateTask is the instruction when the owner gave none.
+func translateTask(lang string) string {
+	return "Переведи исходный текст RU на язык " + strings.ToUpper(lang) + "."
+}
+
+// write asks DeepSeek for a text with exactly these fields; task is what it works from.
+func (cfg agentConfig) write(ctx context.Context, names []string, task map[string]any) (fields, error) {
+	taskJSON, err := json.Marshal(task)
+	if err != nil {
+		return nil, err
+	}
+	var completion struct {
+		Choices []struct {
+			Message struct{ Content string } `json:"message"`
+		} `json:"choices"`
+	}
+	err = cfg.call(ctx, "POST", cfg.deepseekURL+"/chat/completions", cfg.deepseekKey, map[string]any{
+		"model": cfg.model,
+		"messages": []map[string]string{
+			{"role": "system", "content": fmt.Sprintf(agentPrompt, strings.Join(names, ", "))},
+			{"role": "user", "content": string(taskJSON)},
+		},
+		"response_format": map[string]string{"type": "json_object"},
+	}, &completion)
+	if err != nil {
+		return nil, err
+	}
+	if len(completion.Choices) == 0 {
+		return nil, errors.New("DeepSeek returned no answer")
+	}
+	text := fields{}
+	if err := json.Unmarshal([]byte(completion.Choices[0].Message.Content), &text); err != nil {
+		return nil, fmt.Errorf("DeepSeek did not return a JSON object of text fields: %w", err)
+	}
+	for _, name := range names {
+		if _, ok := text[name]; !ok { // a missing field would silently wipe the text
+			return nil, fmt.Errorf("DeepSeek left out the field %q", name)
+		}
+	}
+	return text, nil
+}
 
 // agentCmd is `site agent <entry> <lang> [instruction]`: DeepSeek writes a draft and the agent API saves it.
 // Without an instruction it translates from RU. The draft waits in the owner's review queue.
@@ -202,7 +246,7 @@ func agentCmd(ctx context.Context, cfg agentConfig, args []string, out io.Writer
 		return errors.New("AGENT_KEY and DEEPSEEK_API_KEY are required")
 	}
 	entry, lang := url.PathEscape(args[0]), url.PathEscape(args[1])
-	instruction := "Переведи исходный текст RU на язык " + strings.ToUpper(lang) + "."
+	instruction := translateTask(lang)
 	if len(args) == 3 {
 		instruction = args[2]
 	}
@@ -222,33 +266,9 @@ func agentCmd(ctx context.Context, cfg agentConfig, args []string, out io.Writer
 			task["исходный_ru"] = source.Draft
 		}
 	}
-	taskJSON, err := json.Marshal(task)
+	draft, err := cfg.write(ctx, target.Fields, task)
 	if err != nil {
 		return err
-	}
-
-	var completion struct {
-		Choices []struct {
-			Message struct{ Content string } `json:"message"`
-		} `json:"choices"`
-	}
-	err = cfg.call(ctx, "POST", cfg.deepseekURL+"/chat/completions", cfg.deepseekKey, map[string]any{
-		"model": cfg.model,
-		"messages": []map[string]string{
-			{"role": "system", "content": fmt.Sprintf(agentPrompt, strings.Join(target.Fields, ", "))},
-			{"role": "user", "content": string(taskJSON)},
-		},
-		"response_format": map[string]string{"type": "json_object"},
-	}, &completion)
-	if err != nil {
-		return err
-	}
-	if len(completion.Choices) == 0 {
-		return errors.New("DeepSeek returned no answer")
-	}
-	draft := fields{}
-	if err := json.Unmarshal([]byte(completion.Choices[0].Message.Content), &draft); err != nil {
-		return fmt.Errorf("DeepSeek did not return a JSON object of text fields: %w", err)
 	}
 	if err := cfg.call(ctx, "PUT", cfg.site+"/api/agent/"+entry+"/"+lang, cfg.key, draft, nil); err != nil {
 		return err

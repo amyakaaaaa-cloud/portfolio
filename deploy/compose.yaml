@@ -32,6 +32,7 @@ services:
     environment:
       DATABASE_URL: postgres://site:${POSTGRES_PASSWORD:?}@db:5432/site
       BACKUP_STAMP: /backup-status/ok
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-} # optional: Tony in the editor
     depends_on: { db: { condition: service_healthy } }
     # Uploads over 1 MB go through /tmp: a tmpfs there would count against the memory limit.
     volumes: ["images:/images", "tmp:/tmp", "backup_status:/backup-status:ro"]

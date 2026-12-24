@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"html/template"
 	"log"
@@ -23,6 +24,11 @@ var _ = template.Must(adminPages.Parse(`
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 {{range .Fields}}<p><label>{{.Label}} {{if .Long}}<textarea name="{{.Name}}" rows="{{if eq .Name "body"}}24{{else}}4{{end}}">{{.Value}}</textarea>{{else}}<input name="{{.Name}}" value="{{.Value}}">{{end}}</label></p>
 {{end}}<p><button>Сохранить черновик</button></p>
+{{if .Tony}}<fieldset><legend>Tony</legend>
+<label>Что сделать{{if ne .Lang "ru"}}; пусто — перевести с RU{{end}} <textarea name="ask" rows="2">{{.Ask}}</textarea></label>
+<p><button formaction="/admin/ask/{{.Entry}}/{{.Lang}}" onclick="this.textContent='Tony пишет, это до двух минут…'">Попросить Tony</button></p>
+<p>Ответ станет новым черновиком. Ваш текст из полей сохранится в истории версий.</p></fieldset>
+{{else}}<p>Tony не подключён: на сервере не задан DEEPSEEK_API_KEY.</p>{{end}}
 </form>
 <form method="post" action="/admin/{{.Entry}}/publish">
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="lang" value="{{.Lang}}">
@@ -131,8 +137,10 @@ type field struct {
 type entryEditor struct {
 	Entry, Title, Lang, LangUpper, CSRF, Error string
 	Experience, Work, Note, Skill, OnSite      bool
-	Alone                                      bool // each language publishes by itself
-	Pictures                                   bool // some field takes an uploaded picture
+	Alone                                      bool   // each language publishes by itself
+	Pictures                                   bool   // some field takes an uploaded picture
+	Tony                                       bool   // DeepSeek is connected
+	Ask                                        string // the instruction to Tony, kept when he fails
 	Status                                     translationStatus
 	Statuses                                   []langStatus // of every language
 	Fields                                     []field
@@ -206,7 +214,7 @@ func (r review) Title() string { return entryTitle(r.Entry) }
 
 // editorRoutes serves the Editor: drafts per language, published together or, for Cases, Projects and Notes, one by one,
 // and the Experience, Cases and Projects, Notes, and Skills lists.
-func editorRoutes(mux *http.ServeMux, a auth, c content) {
+func editorRoutes(mux *http.ServeMux, a auth, c content, tony agentConfig) {
 	page := func(w http.ResponseWriter, r *http.Request, status int, entry, lang, csrf, problem string) {
 		draft, st, err := c.draft(r.Context(), entry, lang)
 		if errors.Is(err, errUnknown) {
@@ -217,7 +225,8 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 		kind, _, alone := pageOf(entry)
 		_, isSkill := skillID(entry)
 		p := entryEditor{Entry: entry, Title: entryTitle(entry), Lang: lang, LangUpper: strings.ToUpper(lang), CSRF: csrf, Error: problem,
-			Experience: isExp, Work: alone && kind != "note", Note: kind == "note", Alone: alone, Pictures: slices.Contains(fieldNames(entry), "og"), Skill: isSkill, OnSite: st.OnSite(), Status: st}
+			Experience: isExp, Work: alone && kind != "note", Note: kind == "note", Alone: alone, Pictures: slices.Contains(fieldNames(entry), "og"), Skill: isSkill, OnSite: st.OnSite(), Status: st,
+			Tony: tony.deepseekKey != "", Ask: r.PostFormValue("ask")}
 		names, _ := fieldsOf(entry)
 		for _, n := range names {
 			p.Fields = append(p.Fields, field{n, fieldLabels[n], draft[n], strings.HasPrefix(n, "text") || longFields[n]})
@@ -263,6 +272,65 @@ func editorRoutes(mux *http.ServeMux, a auth, c content) {
 		default:
 			http.Redirect(w, r, "/admin/"+entry+"/"+lang, http.StatusSeeOther)
 		}
+	}))
+	// Tony answers with a new draft. The text in the fields is saved first, so neither his answer nor his failure loses it.
+	mux.HandleFunc("POST /admin/ask/{entry}/{lang}", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
+		entry, lang := r.PathValue("entry"), r.PathValue("lang")
+		fail := func(err error) {
+			if errors.Is(err, errUnknown) {
+				http.NotFound(w, r)
+				return
+			}
+			log.Printf("ask %s %s: %v", entry, lang, err)
+			http.Error(w, "internal error", http.StatusInternalServerError)
+		}
+		draft, _, err := c.draft(r.Context(), entry, lang)
+		if err != nil {
+			fail(err)
+			return
+		}
+		names, _ := fieldsOf(entry)
+		in, edited := fields{}, false
+		for _, name := range names {
+			in[name] = normalize(lang, name, strings.ReplaceAll(r.PostFormValue(name), "\r\n", "\n")) // forms send CRLF
+			edited = edited || in[name] != strings.ReplaceAll(draft[name], "\r\n", "\n")
+		}
+		if edited {
+			if err := c.saveDraft(r.Context(), entry, lang, in); err != nil {
+				fail(err)
+				return
+			}
+		}
+		instruction := strings.TrimSpace(r.PostFormValue("ask"))
+		task := map[string]any{"язык": lang, "черновик": in}
+		if lang != "ru" {
+			ru, _, err := c.draft(r.Context(), entry, "ru") // the text the editor shows next to the fields
+			if err != nil {
+				fail(err)
+				return
+			}
+			if instruction == "" && len(ru) == 0 {
+				page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf, "Переводить нечего: сначала сохраните текст RU.")
+				return
+			}
+			task["исходный_ru"] = ru
+		}
+		if instruction == "" && lang == "ru" {
+			page(w, r, http.StatusUnprocessableEntity, entry, lang, csrf, "Напишите, что Tony должен сделать.")
+			return
+		}
+		task["задание"] = cmp.Or(instruction, translateTask(lang))
+		answer, err := tony.write(r.Context(), names, task)
+		if err != nil {
+			log.Printf("ask %s %s: %v", entry, lang, err)
+			page(w, r, http.StatusBadGateway, entry, lang, csrf, "Tony не справился, ваш текст сохранён. Причина: "+err.Error())
+			return
+		}
+		if err := c.saveDraft(r.Context(), entry, lang, answer); err != nil {
+			fail(err)
+			return
+		}
+		http.Redirect(w, r, "/admin/"+entry+"/"+lang, http.StatusSeeOther)
 	}))
 	mux.HandleFunc("POST /admin/{entry}/publish", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
 		entry, lang := r.PathValue("entry"), r.PostFormValue("lang")
