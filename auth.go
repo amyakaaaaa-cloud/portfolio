@@ -304,7 +304,7 @@ func render(w http.ResponseWriter, status int, name string, data any) {
 func adminHandler(a auth, c content, s images) http.Handler {
 	mux := http.NewServeMux()
 	imageRoutes(mux, a, s)
-	editorRoutes(mux, a, c)
+	editorRoutes(mux, a, c, agentEnv())
 	dashboardRoutes(mux, a, c)
 	mux.HandleFunc("GET /admin/login", func(w http.ResponseWriter, r *http.Request) {
 		render(w, http.StatusOK, "login", "")
