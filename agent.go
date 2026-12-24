@@ -201,6 +201,11 @@ func translateTask(lang string) string {
 
 // write asks DeepSeek for a text with exactly these fields; task is what it works from.
 func (cfg agentConfig) write(ctx context.Context, names []string, task map[string]any) (fields, error) {
+	return cfg.ask(ctx, agentPrompt, names, task)
+}
+
+// ask sends DeepSeek the prompt, which has a %s for the names, and returns an answer with exactly these fields.
+func (cfg agentConfig) ask(ctx context.Context, prompt string, names []string, task map[string]any) (fields, error) {
 	taskJSON, err := json.Marshal(task)
 	if err != nil {
 		return nil, err
@@ -213,7 +218,7 @@ func (cfg agentConfig) write(ctx context.Context, names []string, task map[strin
 	err = cfg.call(ctx, "POST", cfg.deepseekURL+"/chat/completions", cfg.deepseekKey, map[string]any{
 		"model": cfg.model,
 		"messages": []map[string]string{
-			{"role": "system", "content": fmt.Sprintf(agentPrompt, strings.Join(names, ", "))},
+			{"role": "system", "content": fmt.Sprintf(prompt, strings.Join(names, ", "))},
 			{"role": "user", "content": string(taskJSON)},
 		},
 		"response_format": map[string]string{"type": "json_object"},

@@ -76,7 +76,7 @@ func (p recordPage) schema() node {
 	n := node{"url": p.Canonical, "description": p.Description, "inLanguage": p.Lang, "image": p.OG, "author": owner(p.Lang)}
 	here := crumb{p.Text["title"], strings.TrimPrefix(p.Canonical, siteOrigin)}
 	if p.Kind == "note" {
-		n["@type"], n["headline"], n["datePublished"], n["keywords"] = "BlogPosting", p.Text["title"], p.Day.Format(time.DateOnly), p.Tags
+		n["@type"], n["headline"], n["datePublished"], n["keywords"] = "BlogPosting", p.Text["title"], p.Note.Day.Format(time.DateOnly), p.Tags
 		return graph(n, breadcrumbs(p.Lang, crumb{p.Labels.Blog, pagePath(p.Lang, "note", "")}, here))
 	}
 	n["@type"], n["name"] = "CreativeWork", p.Text["title"]

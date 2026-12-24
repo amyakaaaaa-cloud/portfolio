@@ -541,7 +541,7 @@ func editorRoutes(mux *http.ServeMux, a auth, c content, tony agentConfig) {
 		}
 	}))
 
-	noteRoutes(mux, a, c)
+	noteRoutes(mux, a, c, tony)
 
 	mux.HandleFunc("GET /admin/skills", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
 		list, err := c.skills(r.Context())

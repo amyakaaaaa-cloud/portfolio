@@ -72,7 +72,7 @@ func TestPublishedNoteShowsRenderedMarkdownInItsLanguage(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("the published Note = %d, want 200", code)
 	}
-	for _, want := range []string{"<h1>Сначала аудит</h1>", "<h2>Зачем</h2>", "<strong>смотрим</strong>", `<img src="https://img.example/a.png" alt="Схема"`,
+	for _, want := range []string{"<h1>Сначала аудит</h1>", `<h2 id="part-1">Зачем</h2>`, "<strong>смотрим</strong>", `<img src="https://img.example/a.png" alt="Схема"`,
 		`datetime="2026-03-05"`, `href="/ru/blog/tag/y-desk"`, "нет перевода"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the Note lacks %q", want)

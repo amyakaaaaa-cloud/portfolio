@@ -83,11 +83,11 @@ var sitePages = template.Must(template.New("").Funcs(siteFuncs).Parse(`
 {{end}}{{with .Schema}}<script type="application/ld+json">{{.}}</script>
 {{end}}<link rel="alternate" type="application/rss+xml" href="/{{.Lang}}/blog/rss.xml">
 {{/* Umami: no cookies; counts only this domain; a click on data-umami-event sends the event. */ -}}
-<script defer src="https://stats.amiryusupov.uz/script.js" data-website-id="`+umamiWebsite+`" data-domains="amiryusupov.uz"></script>
+<script defer src="https://stats.amiryusupov.uz/script.js" data-website-id="` + umamiWebsite + `" data-domains="amiryusupov.uz"></script>
 <script>try{const t=localStorage.getItem("theme");if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <link rel="preload" href="/fonts/sofia.ttf" as="font" crossorigin>
 <style>
-`+fontFaces+`:root{--bg:#e4e4e2;--tile:#f1f1ef;--ink:#0b0b0b;--muted:#565654;--rule:#b9b9b6;--accent:#b8123a;color-scheme:light}
+` + fontFaces + `:root{--bg:#e4e4e2;--tile:#f1f1ef;--ink:#0b0b0b;--muted:#565654;--rule:#b9b9b6;--accent:#b8123a;color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0b0b0b;--tile:#171717;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#f5304f;color-scheme:dark}}
 :root[data-theme=dark]{--bg:#0b0b0b;--tile:#171717;--ink:#fff;--muted:#a3a3a3;--rule:#333;--accent:#f5304f;color-scheme:dark}
 *,*::before,*::after{box-sizing:border-box}
@@ -97,7 +97,7 @@ html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:"Golos Text",system-ui,sans-serif;font-size:18px;line-height:1.5}
 a{color:inherit;text-underline-offset:.25em;text-decoration-thickness:1px}
 :focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-.name,.say,h1,h2,.when,.creed h3,.works h3{margin:0;font-family:"Sofia Sans Extra Condensed","Arial Narrow",system-ui,sans-serif;font-weight:900;text-transform:uppercase;line-height:var(--lead);letter-spacing:-.012em;text-wrap:balance;overflow-wrap:anywhere}
+.name,.say,h1,h2,.when,.creed h3,.works h3,.tile h3{margin:0;font-family:"Sofia Sans Extra Condensed","Arial Narrow",system-ui,sans-serif;font-weight:900;text-transform:uppercase;line-height:var(--lead);letter-spacing:-.012em;text-wrap:balance;overflow-wrap:anywhere}
 h1{font-size:clamp(44px,8vw,110px)}h2{font-size:min(15vw,30vh)}
 article h2{margin:1.2em 0 .4em;font-size:clamp(28px,3.4vw,44px)}
 header{position:sticky;top:0;z-index:5;display:flex;gap:4px 32px;align-items:center;justify-content:space-between;min-height:var(--head);padding:0 var(--pad);background:var(--bg);border-bottom:1px solid var(--rule);font-size:16px}
@@ -129,7 +129,7 @@ main>.hero,main>.path,main>.principles{padding:0}
 .creed{list-style:none;margin:28px 0 0;padding:0}
 .creed li{display:grid;align-content:center;min-height:calc(100vh - var(--head));min-height:calc(100svh - var(--head));padding:40px var(--pad);border-top:1px solid var(--rule)}
 .creed h3{font-size:min(11.4vw,23vh)}.creed p{max-width:34em;margin:26px 0 0;color:var(--muted)}
-#works h2,#notes h2{margin-bottom:36px}
+#works h2,#notes>h2{margin-bottom:36px}
 .works{list-style:none;margin:36px 0 0;padding:0}
 .works li{display:grid;grid-template-columns:1.15fr 1fr;gap:8px clamp(28px,5vw,90px);padding:20px 0;border-top:1px solid var(--rule)}
 .works h3{font-size:clamp(34px,4.4vw,66px)}.works p{margin:0 0 20px}.works .mark{margin:6px 0 0;font-size:15px}
@@ -147,8 +147,7 @@ main>.hero,main>.path,main>.principles{padding:0}
 #used-in{min-height:1.5em}
 .mark,.off,dt{color:var(--muted)}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 20px;margin:0 0 20px}dd{margin:0}
-.notes{list-style:none;padding:0}.notes li{display:flex;flex-wrap:wrap;gap:4px 28px;padding:18px 0;border-top:1px solid var(--rule)}.notes a{font-size:clamp(19px,1.8vw,26px)}
-.note,.work{box-sizing:content-box;max-width:72ch}article img{max-width:100%;height:auto}article small.mark{margin-bottom:1.2em}.note pre,.note table{display:block;overflow-x:auto}
+.work{box-sizing:content-box;max-width:72ch}article img{max-width:100%;height:auto}article small.mark{margin-bottom:1.2em}
 .work p{white-space:pre-line}.work .shots p{white-space:normal}
 /* A Case or Project is a conversation beside a laptop. Without scripts the pictures simply stand one under another. */
 .duo{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:clamp(28px,4vw,80px);align-items:start;box-sizing:border-box;max-width:none}
@@ -175,7 +174,7 @@ main>.duo{min-height:calc(100vh - var(--head));min-height:calc(100svh - var(--he
 .under{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 20px;min-height:32px;font-size:15px}.under div{display:flex;gap:10px}
 .under button{display:grid;align-items:center;width:44px;height:28px;padding:0;border:0;background:none;color:inherit;cursor:pointer}.under button::before{content:"";height:4px;background:currentColor;opacity:.35}.under [aria-pressed=true]::before{opacity:1}
 .big{max-width:100vw;max-height:100vh;margin:auto;padding:0;border:0;background:none}.big::backdrop{background:#000d}.big button{display:block;padding:0;border:0;background:none;cursor:zoom-out}.big img{display:block;max-width:96vw;max-height:94vh}
-main>section.contacts{padding:14vh var(--pad);background:var(--accent);color:var(--bg);border:0}
+` + boardCSS + `main>section.contacts{padding:14vh var(--pad);background:var(--accent);color:var(--bg);border:0}
 .contacts p{max-width:34em;margin:28px 0}.contacts .offers{border-color:currentColor;color:inherit}
 .contacts a:focus-visible{outline-color:var(--ink)}
 .contacts ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px 1.2em;font-size:clamp(20px,2vw,30px)}.contacts li a{display:inline-block;padding:8px 0}
@@ -268,27 +267,30 @@ play()}}</script>
 {{template "bottom" .}}{{end}}
 
 {{define "tags"}}{{range .Tags}} <a href="/{{$.Lang}}/blog/tag/{{.}}" rel="tag">#{{.}}</a>{{end}}{{end}}
-
-{{define "notes"}}<ol class="notes">
-{{range .Notes}}<li><time class="mark" datetime="{{.Day.Format "2006-01-02"}}">{{.Day.Format $.Labels.DayFormat}}</time> <a href="/{{$.Lang}}/blog/{{.Slug}}">{{.Text.title}}</a></li>
-{{end}}</ol>{{end}}
-
+` + boardHTML + `
 {{define "note"}}{{template "top" .}}
 <header><nav class="menu" aria-label="{{.Labels.Menu}}"><a href="/{{.Lang}}/">Amir Yusupov</a><a href="/{{.Lang}}/blog/">{{.Labels.Blog}}</a></nav>
 {{template "switch" .}}
-<main><article class="note">
+<main><div class="blog"><div class="board reading">
+<div class="side">{{if gt (len .Chapters) 1}}<nav class="tile contents" aria-label="{{.Labels.Contents}}"><p class="label">{{.Labels.Contents}}</p>{{range .Chapters}}<a href="#{{.ID}}">{{.Name}}</a>{{end}}</nav>{{end}}
+<section class="tile"><h2>{{.Labels.Topics}}</h2><div class="tags">{{template "tags" .}}</div></section>
+{{template "calendar" .}}</div>
+<article class="tile note">{{template "cover" .Note}}
+<p class="mark"><time datetime="{{.Note.Day.Format "2006-01-02"}}">{{.Note.Day.Format .Labels.DayFormat}}</time></p>
 <h1>{{.Text.title}}</h1>
-<p class="mark"><time datetime="{{.Day.Format "2006-01-02"}}">{{.Day.Format .Labels.DayFormat}}</time>{{template "tags" .}}</p>
-{{markdown .Text.body .Lang}}
-</article></main>
+{{.Body}}
+</article>
+{{if or .Related .Telegram}}<div class="side">{{range .Related}}<a class="tile n" href="/{{$.Lang}}/blog/{{.Slug}}">{{template "cover" .}}<div>
+<time class="mark" datetime="{{.Day.Format "2006-01-02"}}">{{.Day.Format $.Labels.DayFormat}}</time><h3>{{.Text.title}}</h3></div></a>
+{{else}}<div class="tile"><p class="label">{{.Labels.Reply}}</p>{{template "reply" .}}</div>{{end}}</div>{{end}}
+</div></div>{{template "boardjs"}}</main>
 {{template "bottom" .}}{{end}}
 
 {{define "blog"}}{{template "top" .}}
 <header><nav class="menu" aria-label="{{.Labels.Menu}}"><a href="/{{.Lang}}/">Amir Yusupov</a>{{if .Blog}}<a href="/{{.Lang}}/blog/"{{if not .Tag}} aria-current="page"{{end}}>{{.Labels.Blog}}</a>{{end}}</nav>
 {{template "switch" .}}
-<main><section><h1>{{if .Tag}}#{{.Tag}}{{else}}{{.Labels.Blog}}{{end}}</h1>
-{{if .Notes}}{{template "notes" .}}{{else}}<p>{{.Labels.NoNotes}}</p>{{end}}
-<p><a href="/{{.Lang}}/blog/rss.xml">RSS</a></p></section></main>
+<main><section class="blog"><h1>{{if .Tag}}#{{.Tag}}{{else}}{{.Labels.Blog}}{{end}}</h1>
+{{if .Notes}}{{template "tiles" .Board}}{{else}}<p>{{.Labels.NoNotes}}</p>{{end}}</section></main>
 {{template "bottom" .}}{{end}}
 
 {{define "home"}}{{template "top" .}}
@@ -335,7 +337,7 @@ st.textContent=lit.length?st.dataset.label+": "+lit.map(li=>li.querySelector("h3
 <li><h3>{{.title2}}</h3><p>{{.text2}}</p></li>
 <li><h3>{{.title3}}</h3><p>{{.text3}}</p></li>
 </ol></section>{{end}}
-{{if .Notes}}<section id="notes"><h2>{{.Labels.LastNotes}}</h2>{{template "notes" .}}
+{{if .Notes}}<section id="notes"><h2>{{.Labels.LastNotes}}</h2>{{template "tiles" .Board}}
 <p><a href="/{{.Lang}}/blog/">{{.Labels.AllNotes}}</a></p></section>{{end}}
 {{with .Contacts}}<section class="contacts" id="contacts"><h2>{{$.Labels.Contacts}}</h2>
 {{if $.Open}}<p class="offers">{{$.Labels.Open}}</p>{{end}}
@@ -396,6 +398,9 @@ type labels struct {
 	Task, Actions, Result, Why, Features, Design                                 string // the questions a Case or Project answers
 	Skills, UsedIn                                                               string
 	Blog, LastNotes, AllNotes, NoNotes                                           string
+	Topics, Contents, Calendar, Earlier, Later                                   string // tiles of the Notes board
+	Reply, Write                                                                 string // the question to the reader and the link to Telegram
+	Months, Weekdays                                                             string // names through a space, from January and Monday
 	Experience, SkillList                                                        string // headings of the Résumé PDF
 	Demo, Concept                                                                string // captions of pictures
 	Picture, Zoom, Close                                                         string // buttons of the laptop with pictures
@@ -405,6 +410,9 @@ type labels struct {
 	Locale                                                                       string // for Open Graph
 }
 
+// WeekdayNames lists the short names from Monday.
+func (l labels) WeekdayNames() []string { return strings.Fields(l.Weekdays) }
+
 var siteLabels = map[string]labels{
 	"ru": {Contact: "Связаться", Resume: "Резюме PDF", Path: "Путь", Principles: "Принципы", Contacts: "Контакты",
 		Open: "Открыт к предложениям", Menu: "Разделы", Theme: "Тема", Email: "Почта", Phone: "Телефон",
@@ -413,7 +421,11 @@ var siteLabels = map[string]labels{
 		Task: "Какая была задача?", Actions: "Что ты сделал?", Result: "Какой результат?", Why: "Зачем ты это сделал?", Features: "Что он умеет?", Design: "Как он устроен?",
 		Picture: "Скриншот", Zoom: "Открыть скриншот крупно", Close: "Закрыть",
 		Skills: "Навыки: нажмите, чтобы увидеть, где применял", UsedIn: "Применял здесь",
-		Blog: "Заметки", LastNotes: "Последние заметки", AllNotes: "Все заметки", NoNotes: "Заметок пока нет.", Experience: "Опыт", SkillList: "Навыки", Demo: "демо-данные", Concept: "концепт", DayFormat: "02.01.2006",
+		Blog: "Заметки", LastNotes: "Последние заметки", AllNotes: "Все заметки", NoNotes: "Заметок пока нет.",
+		Topics: "Темы", Contents: "Содержание", Calendar: "Календарь", Earlier: "Предыдущий месяц с заметками", Later: "Следующий месяц с заметками",
+		Reply: "Есть что ответить?", Write: "Напишите в Telegram", Weekdays: "пн вт ср чт пт сб вс",
+		Months:     "Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь",
+		Experience: "Опыт", SkillList: "Навыки", Demo: "демо-данные", Concept: "концепт", DayFormat: "02.01.2006",
 		Owner: "Амир Юсупов", HomeTitle: "автоматизация и управление IT-проектами", Locale: "ru_RU"},
 	"en": {Contact: "Contact", Resume: "Résumé PDF", Path: "Path", Principles: "Principles", Contacts: "Contacts",
 		Open: "Open to offers", Menu: "Sections", Theme: "Theme", Email: "Email", Phone: "Phone",
@@ -422,7 +434,11 @@ var siteLabels = map[string]labels{
 		Task: "What was the task?", Actions: "What did you do?", Result: "What was the result?", Why: "Why did you build it?", Features: "What can it do?", Design: "How does it work?",
 		Picture: "Screenshot", Zoom: "Enlarge the screenshot", Close: "Close",
 		Skills: "Skills: press one to see where I used it", UsedIn: "Used in",
-		Blog: "Notes", LastNotes: "Latest notes", AllNotes: "All notes", NoNotes: "No notes yet.", Experience: "Experience", SkillList: "Skills", Demo: "demo data", Concept: "concept", DayFormat: "Jan 2, 2006",
+		Blog: "Notes", LastNotes: "Latest notes", AllNotes: "All notes", NoNotes: "No notes yet.",
+		Topics: "Topics", Contents: "Contents", Calendar: "Calendar", Earlier: "Previous month with notes", Later: "Next month with notes",
+		Reply: "Something to say?", Write: "Write to me on Telegram", Weekdays: "Mo Tu We Th Fr Sa Su",
+		Months:     "January February March April May June July August September October November December",
+		Experience: "Experience", SkillList: "Skills", Demo: "demo data", Concept: "concept", DayFormat: "Jan 2, 2006",
 		Owner: "Amir Yusupov", HomeTitle: "automation and IT project management", Locale: "en_US"},
 	"uz": {Contact: "Boğlanish", Resume: "Rezyume PDF", Path: "Yöl", Principles: "Tamoyillar", Contacts: "Kontaktlar",
 		Open: "Takliflarga oçiq", Menu: "Bölimlar", Theme: "Mavzu", Email: "Poçta", Phone: "Telefon",
@@ -431,7 +447,11 @@ var siteLabels = map[string]labels{
 		Task: "Vazifa nima edi?", Actions: "Nima qilding?", Result: "Natija qanday böldi?", Why: "Nega buni qilding?", Features: "U nimalarni qila oladi?", Design: "U qanday işlaydi?",
 		Picture: "Skrinşot", Zoom: "Skrinşotni kattalaştiriş", Close: "Yopiş",
 		Skills: "Könikmalar: qayerda qöllaganimni köriş uçun bosing", UsedIn: "Qöllangan joylar",
-		Blog: "Qaydlar", LastNotes: "Söngi qaydlar", AllNotes: "Barça qaydlar", NoNotes: "Hozirça qaydlar yöq.", Experience: "Tajriba", SkillList: "Könikmalar", Demo: "demo maʼlumotlar", Concept: "konsept", DayFormat: "02.01.2006",
+		Blog: "Qaydlar", LastNotes: "Söngi qaydlar", AllNotes: "Barça qaydlar", NoNotes: "Hozirça qaydlar yöq.",
+		Topics: "Mavzular", Contents: "Mundarija", Calendar: "Taqvim", Earlier: "Qaydlar bor oldingi oy", Later: "Qaydlar bor keyingi oy",
+		Reply: "Fikringiz bormi?", Write: "Telegramda yozing", Weekdays: "Du Se Ço Pa Ju Şa Ya",
+		Months:     "Yanvar Fevral Mart Aprel May Iyun Iyul Avgust Sentabr Oktabr Noyabr Dekabr",
+		Experience: "Tajriba", SkillList: "Könikmalar", Demo: "demo maʼlumotlar", Concept: "konsept", DayFormat: "02.01.2006",
 		Owner: "Amir Yusupov", HomeTitle: "avtomatlaştiriş va IT loyihalarni boşqariş", Locale: "uz_UZ"},
 }
 
@@ -459,10 +479,11 @@ type homePage struct {
 	Skills      []skillButton // published Skills used in at least one record of Works
 	Principles  fields        // nil until published
 	Notes       []note        // the three latest published in this language
-	Contacts    fields        // nil until published
-	Open        bool          // the Плашка «Открыт к предложениям» is on
-	OG          string        // the address of the OG picture, empty until the Hero is published and in a preview
-	NoIndex     bool          // a draft shown to the owner, kept out of search
+	Board       board
+	Contacts    fields // nil until published
+	Open        bool   // the Плашка «Открыт к предложениям» is on
+	OG          string // the address of the OG picture, empty until the Hero is published and in a preview
+	NoIndex     bool   // a draft shown to the owner, kept out of search
 }
 
 // recordPage is the page of one Case, Project or Note in one language.
@@ -471,10 +492,15 @@ type recordPage struct {
 	Lang, Title, Kind string
 	Switch            []langLink
 	Labels            labels
-	Text              fields    // nil: no Translation in this language, the page is a 404
-	Day               time.Time // of a Note
-	Tags              []string  // of a Note
-	OG                string    // the address of the OG picture, empty in a preview
+	Text              fields        // nil: no Translation in this language, the page is a 404
+	Note              note          // the rest is of a Note; its published text is Text
+	Body              template.HTML // the rendered text
+	Chapters          []chapter
+	Tags              []string
+	Months            []month // of all published Notes
+	Related           []note
+	Telegram          string
+	OG                string // the address of the OG picture, empty in a preview
 	NoIndex           bool
 }
 
@@ -529,6 +555,7 @@ func home(ctx context.Context, c content, lang, draft string) (homePage, error) 
 		return p, err
 	}
 	p.Notes = p.Notes[:min(3, len(p.Notes))]
+	p.Board = newBoard(lang, p.Notes, "", false) // Contacts follow right after it
 	skills, err := c.skills(ctx)
 	if err != nil {
 		return p, err
@@ -597,11 +624,23 @@ func buildPage(ctx context.Context, c content, lang, entry, slug string, preview
 		p.Switch = append(p.Switch, langLink{Lang: l, Href: "/lang/" + l + "?next=" + path, Path: path, Missing: f == nil})
 	}
 	if kind == "note" {
-		n, err := c.note(ctx, id)
+		var err error
+		if p.Note, err = c.note(ctx, id); err != nil {
+			return p, err
+		}
+		notes, err := c.publishedNotes(ctx, lang, "")
 		if err != nil {
 			return p, err
 		}
-		p.Day, p.Tags = n.Day, n.Tags
+		p.Tags, p.Months, p.Related = p.Note.Tags, calendar(lang, notes), related(p.Note, notes)
+		if p.Telegram, err = c.telegram(ctx, lang); err != nil {
+			return p, err
+		}
+		body, err := renderMarkdown(p.Text["body"], lang, "")
+		if err != nil {
+			return p, err
+		}
+		p.Body, p.Chapters = chapters(body)
 	}
 	p.Title = cmp.Or(p.Text["seo_title"], p.Text["title"]+" — "+p.Labels.Owner)
 	p.Description = cmp.Or(withoutPhone(p.Text["seo_description"]), snippet(cmp.Or(p.Text["summary"], plainText(p.Text["body"]))), p.Text["title"])

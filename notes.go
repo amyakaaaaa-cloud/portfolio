@@ -34,6 +34,9 @@ type note struct {
 	Slug string
 	Day  time.Time
 	Tags []string
+
+	Cover, CoverDraft string // SVG shapes: on the site, and drawn but not yet there
+
 	Text fields
 }
 
@@ -152,7 +155,7 @@ func (c content) deleteNote(ctx context.Context, id int64) error {
 // note returns the Note without its text.
 func (c content) note(ctx context.Context, id int64) (note, error) {
 	n := note{ID: id}
-	err := c.pool.QueryRow(ctx, `SELECT slug, day, tags FROM notes WHERE id = $1`, id).Scan(&n.Slug, &n.Day, &n.Tags)
+	err := c.pool.QueryRow(ctx, `SELECT slug, day, tags, cover FROM notes WHERE id = $1`, id).Scan(&n.Slug, &n.Day, &n.Tags, &n.Cover)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return n, errUnknown
 	}
@@ -162,7 +165,7 @@ func (c content) note(ctx context.Context, id int64) (note, error) {
 // notes lists every Note, newest first, with its newest RU text.
 func (c content) notes(ctx context.Context) ([]note, error) {
 	rows, err := c.pool.Query(ctx, `
-		SELECT n.id, n.slug, n.day, n.tags,
+		SELECT n.id, n.slug, n.day, n.tags, n.cover, n.cover_draft,
 			coalesce((SELECT fields FROM versions WHERE entry = 'note-' || n.id AND lang = 'ru' ORDER BY id DESC LIMIT 1), '{}')
 		FROM notes n ORDER BY n.day DESC, n.id DESC`)
 	if err != nil {
@@ -175,7 +178,7 @@ func (c content) notes(ctx context.Context) ([]note, error) {
 // shortcut: callers that need three titles or a yes/no still read every text; add a limit when there are hundreds of Notes.
 func (c content) publishedNotes(ctx context.Context, lang, tag string) ([]note, error) {
 	rows, err := c.pool.Query(ctx, `
-		SELECT n.id, n.slug, n.day, n.tags, v.fields FROM notes n
+		SELECT n.id, n.slug, n.day, n.tags, n.cover, '', v.fields FROM notes n
 		JOIN translations t ON t.entry = 'note-' || n.id AND t.lang = $1
 		JOIN versions v ON v.id = t.published_version
 		WHERE $2 = '' OR $2 = ANY (n.tags)
@@ -269,6 +272,7 @@ type blogPage struct {
 	Switch           []langLink
 	Labels           labels
 	Notes            []note
+	Board            board
 	Blog             bool   // the menu leads to the blog: the language has Notes
 	OG               string // the address of the OG picture
 	NoIndex          bool
@@ -301,6 +305,11 @@ func blog(ctx context.Context, c content, lang, tag string) (blogPage, error) {
 	if tag != "" && len(p.Notes) == 0 {
 		return p, errUnknown
 	}
+	telegram, err := c.telegram(ctx, lang)
+	if err != nil {
+		return p, err
+	}
+	p.Board = newBoard(lang, p.Notes, telegram, true)
 	p.Blog = len(p.Notes) > 0
 	p.NoIndex = tag != "" || !p.Blog
 	if !p.NoIndex {
@@ -408,6 +417,16 @@ var _ = template.Must(adminPages.Parse(`
 <label>Адрес <input name="slug" value="{{.Slug}}" required pattern="[a-z0-9]+(-[a-z0-9]+)*"></label>
 <label>Дата <input type="date" name="day" value="{{.Day.Format "2006-01-02"}}" required></label>
 <label>Теги <input name="tags" value="{{.TagList}}" required></label> <button>Сохранить</button></form>
+<fieldset><legend>Обложка</legend>
+<div class="cover k{{.Shade}}"><svg class="ill" viewBox="30 10 260 180" role="img" aria-label="Обложка на сайте">{{.Art}}</svg></div>
+<p>{{if .Cover}}Сейчас на сайте.{{else}}Своей обложки нет, на сайте стоит обычный рисунок.{{end}}</p>
+{{if .CoverDraft}}<div class="cover k{{.Shade}}"><svg class="ill" viewBox="30 10 260 180" role="img" aria-label="Новая обложка">{{.DraftArt}}</svg></div>
+<p>Tony нарисовал новую. На сайте её ещё нет.</p>
+<form method="post" action="/admin/notes/{{.ID}}/cover/publish"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Поставить на сайт</button></form>{{end}}
+{{if $.Tony}}<form method="post" action="/admin/notes/{{.ID}}/cover"><input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label>Что нарисовать, можно оставить пустым <input name="hint" placeholder="Робот складывает кубики"></label>
+<button onclick="this.textContent='Tony рисует, это до двух минут…'">{{if .CoverDraft}}Нарисовать заново{{else}}Нарисовать обложку{{end}}</button></form>
+{{else}}<p>Tony не подключён: на сервере не задан DEEPSEEK_API_KEY.</p>{{end}}</fieldset>
 <form method="post" action="/admin/notes/{{.ID}}/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}">
 <label><input type="checkbox" name="confirm" value="1" required> Да, удалить насовсем со всеми языками и версиями</label> <button>Удалить</button></form>
 </li>
@@ -417,12 +436,13 @@ var _ = template.Must(adminPages.Parse(`
 
 type notesList struct {
 	CSRF, Error, Today string
+	Tony               bool // DeepSeek is connected
 	Notes              []note
 	Statuses           statuses
 }
 
 // noteRoutes serves the Notes list in the admin; the texts are edited in the Editor.
-func noteRoutes(mux *http.ServeMux, a auth, c content) {
+func noteRoutes(mux *http.ServeMux, a auth, c content, tony agentConfig) {
 	list := func(w http.ResponseWriter, r *http.Request, status int, csrf, problem string) {
 		notes, err := c.notes(r.Context())
 		var st statuses
@@ -434,7 +454,7 @@ func noteRoutes(mux *http.ServeMux, a auth, c content) {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
 		}
-		render(w, status, "notes", notesList{CSRF: csrf, Error: problem, Today: now().Format(time.DateOnly), Notes: notes, Statuses: st})
+		render(w, status, "notes", notesList{CSRF: csrf, Error: problem, Today: now().Format(time.DateOnly), Tony: tony.deepseekKey != "", Notes: notes, Statuses: st})
 	}
 	// done answers a change of the list: back to the page, or the list with the problem.
 	done := func(w http.ResponseWriter, r *http.Request, csrf, back string, err error) {
@@ -462,6 +482,33 @@ func noteRoutes(mux *http.ServeMux, a auth, c content) {
 	mux.HandleFunc("POST /admin/notes", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
 		entry, err := c.addNote(r.Context(), r.PostFormValue("slug"), r.PostFormValue("day"), r.PostFormValue("tags"))
 		done(w, r, csrf, "/admin/"+entry+"/ru", err)
+	}))
+	mux.HandleFunc("POST /admin/notes/{id}/cover", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil || tony.deepseekKey == "" {
+			http.NotFound(w, r)
+			return
+		}
+		switch err := c.drawCover(r.Context(), tony, id, strings.TrimSpace(r.PostFormValue("hint"))); {
+		case err == nil, errors.Is(err, errUnknown):
+			done(w, r, csrf, "/admin/notes#note-"+strconv.FormatInt(id, 10), err)
+		case errors.Is(err, errNoText):
+			list(w, r, http.StatusUnprocessableEntity, csrf, "Сначала напишите текст Заметки: Tony рисует по нему.")
+		default:
+			log.Printf("cover of note %d: %v", id, err)
+			list(w, r, http.StatusBadGateway, csrf, "Tony не нарисовал обложку, прежняя на месте. Попробуйте ещё раз. Причина: "+err.Error())
+		}
+	}))
+	mux.HandleFunc("POST /admin/notes/{id}/cover/publish", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		if err = c.useCover(r.Context(), id); errors.Is(err, errNoDraft) { // pressed twice: it is on the site already
+			err = nil
+		}
+		done(w, r, csrf, "/admin/notes#note-"+strconv.FormatInt(id, 10), err)
 	}))
 	mux.HandleFunc("POST /admin/notes/{id}/{action}", a.owner(func(w http.ResponseWriter, r *http.Request, csrf string) {
 		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)

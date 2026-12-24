@@ -398,6 +398,12 @@ func touch(ctx context.Context, tx pgx.Tx, entry string) error {
 	return err
 }
 
+// telegram returns the Telegram link of the published Contacts, empty if there are none.
+func (c content) telegram(ctx context.Context, lang string) (string, error) {
+	f, err := c.published(ctx, "contacts", lang)
+	return f["telegram"], err
+}
+
 // published returns the Translation as it is on the site, or nil if it is not published.
 func (c content) published(ctx context.Context, entry, lang string) (fields, error) {
 	f := fields{}
